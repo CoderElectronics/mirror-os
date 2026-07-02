@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 board:
-  name: custom_plank
-  full_name: Custom Plank
-  vendor: vendor
+  name: mirror_watch
+  full_name: Mirror-Watch
+  vendor: astehneylabs
   socs:
-    - name: nrf52840
+    - name: nrf52833

@@ -1,6 +1,5 @@
 # Copyright (c) 2021 Nordic Semiconductor ASA
 # SPDX-License-Identifier: Apache-2.0
 
-if SENSOR
-rsource "example_sensor/Kconfig"
-endif # SENSOR
+config BOARD_MIRROR_WATCH
+	select SOC_NRF52833_QIAA
