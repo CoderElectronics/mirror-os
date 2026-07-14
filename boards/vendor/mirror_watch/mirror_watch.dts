@@ -1,5 +1,14 @@
 /*
- * Copyright (c) 2023 u-blox AG
+ * Copyright (c) 2026 Ari Stehney
+ *
+ * TODO:
+ * - RV3028C7 on i2c (check LXFO as well)
+ * - GPIOs for NPM1100
+ * - LSM6DSO32 on i2c
+ * - MAX17048 on i2c
+ * - DRV2605L on i2c
+ * - BMP581 on i2c
+ * - proper bootloader things?
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -14,6 +23,8 @@
 	compatible = "astehneylabs,mirror_watch";
 
 	chosen {
+		zephyr,display = &ls0xx_disp;
+
 		zephyr,console = &uart0;
 		zephyr,shell-uart = &uart0;
 		zephyr,uart-mcumgr = &uart0;
@@ -26,49 +37,77 @@
 		zephyr,ieee802154 = &ieee802154;
 	};
 
-	leds {
-		compatible = "gpio-leds";
-		led0: led_0 {
-			/* ANNA-B4 GPIO_31 */
-			gpios = <&gpio0 27 GPIO_ACTIVE_LOW>;
-			label = "Red LED";
+	fstab {
+		compatible = "zephyr,fstab";
+		ext_storage: ext_storage {
+			compatible = "zephyr,fstab,littlefs";
+			mount-point = "/ext_storage";
+			partition = <&ext_storage_partition>;
+			read-size = <16>;
+			prog-size = <16>;
+			cache-size = <64>;
+			lookahead-size = <32>;
+			block-cycles = <512>;
+			automount;
 		};
-		led1: led_1 {
-			/* ANNA-B4 GPIO_32 */
-			gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
-			label = "Green LED";
-		};
-		led2: led_2 {
-			/*ANNA-B4 GPIO_33 */
-			gpios = <&gpio0 26 GPIO_ACTIVE_LOW>;
-			label = "Blue LED";
+
+		int_storage: int_storage {
+			compatible = "zephyr,fstab,littlefs";
+			mount-point = "/storage";
+			partition = <&storage_partition>;
+			read-size = <16>;
+			prog-size = <16>;
+			cache-size = <64>;
+			lookahead-size = <32>;
+			block-cycles = <512>;
+			automount;
 		};
 	};
 
 	buttons {
 		compatible = "gpio-keys";
-		button0: button_0 {
-			/* EVK-ANNA-B4 SW1 button (IO_32). Note: shared with Green LED */
-			gpios = <&gpio0 6 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
-			label = "Push button switch 0";
+
+		btn1: btn1 {
+			gpios = <&gpio0 15 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Button 1 DOWN";
 			zephyr,code = <INPUT_KEY_0>;
 		};
-		button1: button_1 {
-			/* EVK-ANNA-B4 SW2 button (IO_40) */
-			gpios = <&gpio0 15 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
-			label = "Push button switch 1";
+
+		btn2: btn2 {
+			gpios = <&gpio0 19 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Button 2 CENTER";
 			zephyr,code = <INPUT_KEY_1>;
+		};
+
+		btn3: btn3 {
+			gpios = <&gpio0 23 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Button 3 UP";
+			zephyr,code = <INPUT_KEY_2>;
+		};
+
+		btn4: btn4 {
+			gpios = <&gpio0 17 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Button 4 BACK";
+			zephyr,code = <INPUT_KEY_3>;
 		};
 	};
 
-	/* These aliases are provided for compatibility with samples */
 	aliases {
-		led0 = &led0;
-		led1 = &led1;
-		led2 = &led2;
-		sw0 = &button0;
-		sw1 = &button1;
         watchdog0 = &wdt0;
+
+        sw0 = &btn1;
+		sw1 = &btn2;
+		sw2 = &btn3;
+		sw3 = &btn4;
+
+		// just in case i forget later
+		downbtn = &btn1;
+        centerbtn = &btn2;
+        upbtn = &btn3;
+        backbtn = &btn4;
+
+        // hold button 4 to enter mcuboot bootloader (TODO: test)
+		mcuboot-button0 = &btn4;
 	};
 };
 
@@ -86,6 +125,13 @@
 
 &gpio0 {
 	status = "okay";
+
+	// hog the EMOD (P0.26) pin to enable hardware VCOM
+    emod_hog {
+        gpio-hog;
+        gpios = <26 GPIO_ACTIVE_HIGH>;
+        output-high;
+    };
 };
 
 &gpio1 {
@@ -101,41 +147,52 @@
 	pinctrl-names = "default", "sleep";
 };
 
+&i2c0 {
+	compatible = "nordic,nrf-twi";
+	status = "okay";
+	pinctrl-0 = <&i2c0_default>;
+	pinctrl-1 = <&i2c0_sleep>;
+	pinctrl-names = "default", "sleep";
+};
+
 &ieee802154 {
 	status = "okay";
 };
 
+// single image optimized flash layout
 &flash0 {
 	partitions {
 		compatible = "fixed-partitions";
 		#address-cells = <1>;
 		#size-cells = <1>;
 
+		// boot 48KB
 		boot_partition: partition@0 {
 			label = "mcuboot";
-			reg = <0x00000000 0xC000>;
+			reg = <0x00000000 0x0000C000>;
 		};
+
+		// app slot 448KB
 		slot0_partition: partition@c000 {
 			label = "image-0";
-			reg = <0x0000C000 0x37000>;
+			reg = <0x0000C000 0x00070000>;
 		};
-		slot1_partition: partition@43000 {
-			label = "image-1";
-			reg = <0x00043000 0x37000>;
-		};
-		storage_partition: partition@7a000 {
+
+		// small lfs 16KB
+		storage_partition: partition@7c000 {
 			label = "storage";
-			reg = <0x0007A000 0x00006000>;
+			reg = <0x0007C000 0x00004000>;
 		};
 	};
 };
 
+// internal USB for firmware and usb storage emulation
 zephyr_udc0: &usbd {
 	compatible = "nordic,nrf-usbd";
 	status = "okay";
 };
 
-// flash
+// macronix internal flash
 &spi1 {
 	compatible = "nordic,nrf-spim";
 	status = "okay";
@@ -143,28 +200,26 @@ zephyr_udc0: &usbd {
 	pinctrl-1 = <&spi1_sleep>;
 	pinctrl-names = "default", "sleep";
 
+	// nCS - P0.13
 	cs-gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
 
 	mx25r6435f: mx25r6435f@0 {
 		compatible = "jedec,spi-nor";
 		status = "okay";
 		reg = <0>;
-		spi-max-frequency = <8000000>; /* 8 MHz limit in low-power mode */
+		spi-max-frequency = <8000000>; // low power 8mHz
 
-		/* Macronix MX25R6435F: manufacturer 0xC2, type 0x28 (MX25R),
-		 * capacity code 0x17 (64 Mbit / 8 MiB). Combined with "size"
-		 * below, this lets the driver skip a runtime SFDP read.
-		 */
+		// Macronix MX25R6435F: manufacturer 0xC2, type 0x28 (MX25R),
+		// capacity code 0x17 (64 Mbit / 8 MiB). Combined with "size"
+		// below, this lets the driver skip a runtime SFDP read.
 		jedec-id = [c2 28 17];
-		size = <0x4000000>; /* 64 Mbit, in bits (= 8 MiB) */
+		size = <0x4000000>;
 
 		has-dpd;
-		t-enter-dpd = <10000>; /* ns, tDP */
-		t-exit-dpd = <35000>;  /* ns, tRES1 */
+		t-enter-dpd = <10000>; // ns, tDP
+		t-exit-dpd = <35000>;  // ns, tRES1
 
-		/* MX25R-family-specific: favor low current draw over max speed */
 		mxicy,mx25r-power-mode = "low-power";
-
 		label = "MX25R6435F";
 
 		partitions {
@@ -172,26 +227,37 @@ zephyr_udc0: &usbd {
 			#address-cells = <1>;
 			#size-cells = <1>;
 
-			lfs1_partition: partition@0 {
-				label = "storage";
-				reg = <0x00000000 0x00800000>; /* whole 8 MiB chip */
+			ext_storage_partition: partition@0 {
+				label = "ext_storage";
+				reg = <0x00000000 0x00800000>; // whole 8MiB
 			};
 		};
 	};
 };
 
-/ {
-	fstab {
-		compatible = "zephyr,fstab";
-		lfs1: lfs1 {
-			compatible = "zephyr,fstab,littlefs";
-			mount-point = "/lfs1";
-			partition = <&lfs1_partition>;
-			read-size = <16>;
-			prog-size = <16>;
-			cache-size = <64>;
-			lookahead-size = <32>;
-			block-cycles = <512>;
-		};
-	};
+// sharp LS013B7DH03 memory LCD display
+&spi2 {
+    compatible = "nordic,nrf-spim";
+    status = "okay";
+    pinctrl-0 = <&spi2_default>;
+    pinctrl-1 = <&spi2_sleep>;
+    pinctrl-names = "default", "sleep";
+
+    // SCS - P0.28
+    cs-gpios = <&gpio0 28 GPIO_ACTIVE_HIGH>;
+
+    ls0xx_disp: ls0xx@0 {
+        compatible = "sharp,ls0xx";
+        reg = <0>;
+        spi-max-frequency = <1000000>;
+        width = <128>;
+        height = <128>;
+
+        // ECOM - P0.27
+        extcomin-gpios = <&gpio0 27 GPIO_ACTIVE_HIGH>;
+        extcomin-frequency = <60>;
+
+        // DISP - P0.06
+        disp-en-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+    };
 };

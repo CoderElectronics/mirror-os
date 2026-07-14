@@ -1,43 +1,38 @@
-# based on ANNA-B4 EVK board configuration
+# Mirror Watch config based on ANNA-B4 EVK board configuration
 #
 # Copyright (c) 2021 u-blox AG
 # SPDX-License-Identifier: Apache-2.0
 
-# Enable MPU
+# MPU Settings
 CONFIG_ARM_MPU=y
-
-# Enable hardware stack protection
 CONFIG_HW_STACK_PROTECTION=y
 
-# Enable RTT (CHECK LATER)
-#CONFIG_USE_SEGGER_RTT=y
-
-# enable GPIO
+# GPIO
 CONFIG_GPIO=y
 CONFIG_PINCTRL=y
 
-# enable uart driver
+# Serial UART options
 CONFIG_SERIAL=y
-
-# enable console
 CONFIG_CONSOLE=y
 CONFIG_UART_CONSOLE=y
+CONFIG_LOG=y
 
-#flash
+# Options required for Macronix MX25L Flash
 CONFIG_SPI=y
 CONFIG_FLASH=y
 CONFIG_FLASH_MAP=y
 CONFIG_FLASH_PAGE_LAYOUT=y
 CONFIG_SPI_NOR=y
 CONFIG_SPI_NOR_SFDP_MINIMAL=y
-
-# --- File system ---
 CONFIG_FILE_SYSTEM=y
 CONFIG_FILE_SYSTEM_LITTLEFS=y
 
-# --- Logging / misc ---
-CONFIG_LOG=y
-
 # Main thread needs headroom for the littlefs mount/format path;
 # the default 1024 has been observed to overflow during first-boot format.
-CONFIG_MAIN_STACK_SIZE=2048
+# 4096 needed for C++ with exceptions (Focus framework).
+CONFIG_MAIN_STACK_SIZE=4096
+
+# Enable Memory LCD subsystem and PPI for ECOM inversion generation in sleep
+CONFIG_DISPLAY=y
+CONFIG_NRFX_GPPI=y
+CONFIG_NRFX_GPIOTE=y
