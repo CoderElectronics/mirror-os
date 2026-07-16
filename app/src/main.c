@@ -276,47 +276,10 @@ void test_lcd_shapes() {
     lcd_update();
 }
 
+/*
 // Configuration for the demo list
 #define NUM_MENU_ITEMS 6
 #define ROW_HEIGHT 30
-
-void mixel_render_icon(mixel_node_t *node, int abs_x, int abs_y) {
-    if (!node || !node->user_data) return;
-
-    char *label = (char *)node->user_data;
-
-    // Utilize the left-upper corner aligned font primitive
-    lcd_draw_font_lc(abs_x, abs_y, label, &IconFont12, 0, 1); //[cite: 3, 4]
-}
-
-void mixel_render_label(mixel_node_t *node, int abs_x, int abs_y) {
-    if (!node || !node->user_data) return;
-
-    mixel_label_data_t *label = (mixel_label_data_t *)node->user_data;
-
-    // Utilize the left-upper corner aligned font primitive
-    lcd_draw_font_lc(abs_x, abs_y, label->text, label->font, label->color, label->size); //[cite: 3, 4]
-}
-
-void mixel_render_fill_rect(mixel_node_t *node, int abs_x, int abs_y) {
-    int color = (int)(intptr_t)node->user_data;
-    // Utilize the fast solid fill primitive
-    lcd_fill_rect(abs_x, abs_y, node->width, node->height, color); //[cite: 3, 4]
-}
-
-void mixel_render_fill_rect_round(mixel_node_t *node, int abs_x, int abs_y) {
-    int color = (int)(intptr_t)node->user_data;
-    // Utilize the fast solid fill primitive
-    lcd_fill_round_rect(abs_x, abs_y, node->width, node->height, node->height / 3, color); //[cite: 3, 4]
-}
-
-void mixel_render_rect(mixel_node_t *node, int abs_x, int abs_y) {
-    // Cast user_data directly to an integer for the color value
-    int color = (int)(intptr_t)node->user_data;
-
-    // Utilize the fast rect drawing primitive[cite: 3]
-    lcd_draw_rect(abs_x, abs_y, node->width, node->height, color); //[cite: 3]
-}
 
 void mixel_scrolling_demo(void) {
 
@@ -408,7 +371,212 @@ void mixel_scrolling_demo(void) {
 
         k_msleep(5);
     }
+}*/
+
+void mixel_render_icon(mixel_node_t *node, int abs_x, int abs_y) {
+    if (!node || !node->user_data) return;
+
+    char *label = (char *)node->user_data;
+
+    // Utilize the left-upper corner aligned font primitive
+    lcd_draw_font_lc(abs_x, abs_y, label, &IconFont12, 0, 1); //[cite: 3, 4]
 }
+
+void mixel_render_label(mixel_node_t *node, int abs_x, int abs_y) {
+    if (!node || !node->user_data) return;
+
+    mixel_label_data_t *label = (mixel_label_data_t *)node->user_data;
+
+    // Utilize the left-upper corner aligned font primitive
+    lcd_draw_font_lc(abs_x, abs_y, label->text, label->font, label->color, label->size); //[cite: 3, 4]
+}
+
+void mixel_render_fill_rect(mixel_node_t *node, int abs_x, int abs_y) {
+    int color = (int)(intptr_t)node->user_data;
+    // Utilize the fast solid fill primitive
+    lcd_fill_rect(abs_x, abs_y, node->width, node->height, color); //[cite: 3, 4]
+}
+
+void mixel_render_fill_rect_round(mixel_node_t *node, int abs_x, int abs_y) {
+    int color = (int)(intptr_t)node->user_data;
+    // Utilize the fast solid fill primitive
+    lcd_fill_round_rect(abs_x, abs_y, node->width, node->height, node->height / 3, color); //[cite: 3, 4]
+}
+
+void mixel_render_rect(mixel_node_t *node, int abs_x, int abs_y) {
+    // Cast user_data directly to an integer for the color value
+    int color = (int)(intptr_t)node->user_data;
+
+    // Utilize the fast rect drawing primitive[cite: 3]
+    lcd_draw_rect(abs_x, abs_y, node->width, node->height, color); //[cite: 3]
+}
+
+void mixel_render_menu_row(mixel_node_t *node, int abs_x, int abs_y) {
+    int color = (int)(intptr_t)node->user_data;
+
+    // Draw the standard row background primitive
+    lcd_fill_round_rect(abs_x, abs_y, node->width, node->height, node->height / 3, color); //[cite: 3, 4]
+
+    // NEW: If this node is currently selected by the focus manager, draw an indicator
+    if (node->is_focused) {
+        // Draw a thick black indicator block on the left edge to show the cursor
+        lcd_fill_round_rect(abs_x + 2, abs_y + 2, 8, node->height - 4, node->height / 4, 0); //[cite: 3, 4]
+    }
+}
+
+#include <zephyr/kernel.h>
+#include <zephyr/drivers/gpio.h>
+#include "lcd/lcd_hal.h" //[cite: 2]
+#include "lcd/mixel.h"
+
+// 1. Get the GPIO specifications directly from your DTS node labels
+static const struct gpio_dt_spec btn_up = GPIO_DT_SPEC_GET(DT_NODELABEL(btn2), gpios);
+static const struct gpio_dt_spec btn_down = GPIO_DT_SPEC_GET(DT_NODELABEL(btn1), gpios);
+// static const struct gpio_dt_spec btn_select = GPIO_DT_SPEC_GET(DT_NODELABEL(your_select_btn), gpios);
+
+#define NUM_MENU_ITEMS 6
+#define ROW_HEIGHT 30
+
+void mixel_scrolling_demo(void) {
+    // 2. Initialize the Hardware Buttons
+    if (!gpio_is_ready_dt(&btn_up) || !gpio_is_ready_dt(&btn_down)) {
+        return; // Handle error: buttons not ready in device tree
+    }
+    gpio_pin_configure_dt(&btn_up, GPIO_INPUT);
+    gpio_pin_configure_dt(&btn_down, GPIO_INPUT);
+    // gpio_pin_configure_dt(&btn_select, GPIO_INPUT);
+
+    mixel_node_t menu_root;
+    mixel_node_t clip_layer;
+    mixel_node_t scroll_layer;
+    mixel_node_t top_menu_bar;
+    mixel_node_t menu_title;
+
+    mixel_node_t row_containers[NUM_MENU_ITEMS];
+    mixel_node_t row_labels[NUM_MENU_ITEMS];
+    mixel_node_t row_icons[NUM_MENU_ITEMS];
+
+    mixel_label_data_t label_data[NUM_MENU_ITEMS] = {
+        {"Bluetooth", &Org_01, 0, 1},
+        {"Watchface", &Org_01, 0, 1},
+        {"Sensors",   &Org_01, 0, 1},
+        {"Settings",  &Org_01, 0, 1},
+        {"Battery",   &Org_01, 0, 1},
+        {"System",    &Org_01, 0, 1}
+    };
+
+    char *icon_data[NUM_MENU_ITEMS] = {
+        "I", "J", "K", "L", "M", "N"
+    };
+
+    // 1. ROOT CONTAINER (Not focusable)
+    mixel_node_init(&menu_root, 0, 0, DISP_WIDTH, DISP_HEIGHT, false, false, NULL); //[cite: 2]
+
+    // 2. STATIC CLIP WINDOW (Not focusable)
+    mixel_node_init(&clip_layer, 0, 17, 128, 112, true, false, NULL);
+    mixel_node_add_child(&menu_root, &clip_layer);
+
+    // 3. SCROLLABLE CONTAINER (Not focusable)
+    mixel_node_init(&scroll_layer, 0, 1, 128, 112, false, false, NULL);
+    mixel_node_add_child(&clip_layer, &scroll_layer);
+
+    // 4. Build the scrollable list hierarchy
+    for (int i = 0; i < NUM_MENU_ITEMS; i++) {
+        // Outline for the box - MARKED AS FOCUSABLE (true) and uses the new row renderer
+        mixel_node_init(&row_containers[i], 4, 4 + (i * ROW_HEIGHT), 120, 26, false, true, mixel_render_menu_row);
+        row_containers[i].user_data = (void *)1;
+
+        // Fixed Offsets: Set Y=6 and Y=7 so text is physically centered in the 26px box
+        mixel_node_init(&row_icons[i], 12, 7, 12, 12, false, false, mixel_render_icon);
+        row_icons[i].user_data = icon_data[i];
+
+        mixel_node_init(&row_labels[i], 28, 11, 90, 16, false, false, mixel_render_label);
+        row_labels[i].user_data = &label_data[i];
+
+        mixel_node_add_child(&row_containers[i], &row_labels[i]);
+        mixel_node_add_child(&row_containers[i], &row_icons[i]);
+        mixel_node_add_child(&scroll_layer, &row_containers[i]);
+    }
+
+    // 5. STATIC MENU BAR
+    mixel_node_init(&top_menu_bar, 0, 0, 128, 16, false, false, mixel_render_fill_rect);
+    top_menu_bar.user_data = (void *)1;
+    mixel_node_add_child(&menu_root, &top_menu_bar);
+
+    static mixel_label_data_t title_data = {"App Menu", &Org_01, 0, 1};
+    mixel_node_init(&menu_title, 5, 5, 60, 16, false, false, mixel_render_label);
+    menu_title.user_data = &title_data;
+    mixel_node_add_child(&top_menu_bar, &menu_title);
+
+    // 6. INITIALIZE FOCUS
+    // Flattens all nodes marked "focusable=true" into the navigation array
+    mixel_ui_update_focus_list(&menu_root);
+
+    // State tracking for button edge detection
+    bool last_up_state = false;
+    bool last_down_state = false;
+    bool last_select_state = false;
+
+    // 7. RENDER & HARDWARE CONTROL LOOP
+    while (1) {
+        // Note: GPIO_ACTIVE_LOW in DTS means get_dt returns 1 when physically pressed
+        bool curr_up_state = gpio_pin_get_dt(&btn_up) == 1;
+        bool curr_down_state = gpio_pin_get_dt(&btn_down) == 1;
+        // bool curr_select_state = gpio_pin_get_dt(&btn_select) == 1;
+
+        // Process UP button (Trigger on press edge)
+        if (curr_up_state && !last_up_state) {
+            mixel_ui_nav_prev();
+        }
+
+        // Process DOWN button (Trigger on press edge)
+        if (curr_down_state && !last_down_state) {
+            mixel_ui_nav_next();
+        }
+
+        /*
+        // Process SELECT button
+        if (curr_select_state && !last_select_state) {
+            mixel_node_t *selected = mixel_ui_get_focused();
+            if (selected) {
+                // Do something based on what was selected!
+            }
+        }
+        */
+
+        // Save states for next loop
+        last_up_state = curr_up_state;
+        last_down_state = curr_down_state;
+        // last_select_state = curr_select_state;
+
+        // Auto-Scroll Logic: Keep the focused item inside the clip window
+        mixel_node_t *focused_node = mixel_ui_get_focused();
+        if (focused_node) {
+            // Calculate where the focused node currently sits on the screen
+            int screen_y = scroll_layer.y + focused_node->y;
+
+            // If the item is above the viewport (0), push the scroll layer down
+            if (screen_y < 0) {
+                scroll_layer.y = -focused_node->y;
+            }
+            // If the item is below the viewport (112px height), push the scroll layer up
+            else if (screen_y + focused_node->height > 112) {
+                scroll_layer.y = 112 - (focused_node->y + focused_node->height);
+            }
+        }
+
+        lcd_clear(); //[cite: 1, 2]
+
+        // Traverse and render the tree
+        mixel_render_tree(&menu_root, 0, 0);
+
+        lcd_update(); //[cite: 1, 2]
+
+        // Sleep to yield the thread and handle button debounce
+        k_msleep(33);
+    }
+}
+
 
 int main(void) {
     const struct device *display_handle = lcd_init();
