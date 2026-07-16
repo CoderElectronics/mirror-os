@@ -67,17 +67,25 @@
 	buttons {
 		compatible = "gpio-keys";
 
+		// REMOVE ON FINAL WATCH
+		btn2: btn2 {
+			/* EVK-ANNA-B4 SW1 button (IO_32). Note: shared with Green LED */
+			gpios = <&gpio0 6 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "EVK Push button switch 0";
+			zephyr,code = <INPUT_KEY_0>;
+		};
+
 		btn1: btn1 {
 			gpios = <&gpio0 15 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "Button 1 DOWN";
 			zephyr,code = <INPUT_KEY_0>;
 		};
 
-		btn2: btn2 {
+		/*btn2: btn2 {
 			gpios = <&gpio0 19 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "Button 2 CENTER";
 			zephyr,code = <INPUT_KEY_1>;
-		};
+		};*/
 
 		btn3: btn3 {
 			gpios = <&gpio0 23 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
@@ -153,6 +161,21 @@
 	pinctrl-0 = <&i2c0_default>;
 	pinctrl-1 = <&i2c0_sleep>;
 	pinctrl-names = "default", "sleep";
+	clock-frequency = <I2C_BITRATE_STANDARD>;
+
+	// TODO: tune to VG0825001U in final version
+	drv2605l: drv2605@5a {
+		compatible = "ti,drv2605";
+		reg = <0x5a>;
+		status = "okay";
+
+		actuator-mode = "LRA";
+		loop-gain = "HIGH";
+		feedback-brake-factor = "2X";
+
+		vib-rated-mv = <2000>;
+		vib-overdrive-mv = <2050>;
+	};
 };
 
 &ieee802154 {
@@ -255,7 +278,7 @@ zephyr_udc0: &usbd {
 
         // ECOM - P0.27
         extcomin-gpios = <&gpio0 27 GPIO_ACTIVE_HIGH>;
-        extcomin-frequency = <60>;
+        extcomin-frequency = <30>;
 
         // DISP - P0.06
         disp-en-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;

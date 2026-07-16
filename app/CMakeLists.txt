@@ -1,5 +1,8 @@
 #-------------------------------------------------------------------------------
-# Zephyr Example Application
+# Mirror OS Cmake config
+#
+# iykyk, but iydk then look at this:
+# https://www.digikey.lt/en/maker/tutorials/2025/introduction-to-zephyr-part-2-cmake-tutorial
 #
 # Copyright (c) 2021 Nordic Semiconductor ASA
 # SPDX-License-Identifier: Apache-2.0
@@ -9,7 +12,13 @@ find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 
 project(app LANGUAGES C)
 
-target_sources(app PRIVATE src/main.c)
+# Source headers
+target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+# Glob C files and include
+file(GLOB_RECURSE app_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
+message(STATUS "Globbed source files: ${app_sources}")
+target_sources(app PRIVATE ${app_sources})
 
 # The code below locates the git index file for this repository and adds it as a dependency for
 # the application VERSION file so that if the repo has a new commit added, even if no files in
