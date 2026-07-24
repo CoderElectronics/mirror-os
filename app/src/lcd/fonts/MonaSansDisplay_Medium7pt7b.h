@@ -1,7 +1,7 @@
 #pragma once
 #include <lcd/lcd_prim.h>
 
-const uint8_t MonaSansDisplay_Medium7pt7bBitmaps[] = {
+const uint8_t __attribute__((weak)) MonaSansDisplay_Medium7pt7bBitmaps[] = {
   0x00, 0xAA, 0xAA, 0x0C, 0xDE, 0xD6, 0xA0, 0x26, 0x13, 0x09, 0x9F, 0xF2,
   0x61, 0x30, 0x99, 0xFF, 0x26, 0x13, 0x09, 0x80, 0x08, 0x08, 0x7E, 0x63,
   0x40, 0x70, 0x3E, 0x03, 0xC1, 0x63, 0x7F, 0x18, 0x08, 0xE1, 0xA8, 0xC9,
@@ -70,7 +70,7 @@ const uint8_t MonaSansDisplay_Medium7pt7bBitmaps[] = {
   0xC6, 0x1C, 0xFF, 0xF0, 0xE2, 0x22, 0x22, 0x32, 0x22, 0x22, 0x2E, 0xE6,
   0xE0 };
 
-const GFXglyph MonaSansDisplay_Medium7pt7bGlyphs[] = {
+const GFXglyph __attribute__((weak)) MonaSansDisplay_Medium7pt7bGlyphs[] = {
   {     0,   1,   1,   3,    0,    0 },   // 0x20 ' '
   {     1,   2,  11,   3,    1,  -10 },   // 0x21 '!'
   {     4,   5,   4,   5,    0,  -10 },   // 0x22 '"'
@@ -167,7 +167,7 @@ const GFXglyph MonaSansDisplay_Medium7pt7bGlyphs[] = {
   {   784,   4,  14,   5,    1,  -11 },   // 0x7D '}'
   {   791,   6,   2,   8,    1,   -6 } }; // 0x7E '~'
 
-const GFXfont MonaSansDisplay_Medium7pt7b = {
+const GFXfont __attribute__((weak)) MonaSansDisplay_Medium7pt7b = {
   (uint8_t  *)MonaSansDisplay_Medium7pt7bBitmaps,
   (GFXglyph *)MonaSansDisplay_Medium7pt7bGlyphs,
   0x20, 0x7E, 19 };

@@ -22,6 +22,13 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+/**
+ * Rotates a point around the origin
+ *
+ * @param x0 The x-coordinate of the point
+ * @param y0 The y-coordinate of the point
+ * @param angleDeg The angle of rotation in degrees
+ */
 void lcd_rotate_point(int16_t *x0, int16_t *y0, int16_t angleDeg) {
     float angleRad = angleDeg * ((float)M_PI / 180.0f);
 
@@ -35,7 +42,15 @@ void lcd_rotate_point(int16_t *x0, int16_t *y0, int16_t angleDeg) {
     *y0 = (int16_t)((x * s) + (y * c));
 }
 
-/* uses Bresenham's algorithm - thx wikpedia */
+/**
+ * Draws a fast line using Bresenham's algorithm
+ *
+ * @param x0 The x-coordinate of the start point
+ * @param y0 The y-coordinate of the start point
+ * @param x1 The x-coordinate of the end point
+ * @param y1 The y-coordinate of the end point
+ * @param color The color of the line
+ */
 void lcd_draw_fast_line(int x0, int y0, int x1, int y1, int color) {
     int16_t steep = abs(y1 - y0) > abs(x1 - x0);
     if (steep) {
@@ -77,7 +92,15 @@ void lcd_draw_fast_line(int x0, int y0, int x1, int y1, int color) {
     }
 }
 
-/* fast rect using existing line algorithms */
+/**
+ * Draws a rectangle using existing line algorithms
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param w The width of the rectangle
+ * @param h The height of the rectangle
+ * @param color The color of the rectangle
+ */
 void lcd_draw_rect(int x, int y, int w, int h, int color) {
     lcd_draw_fast_line(x, y, x + w - 1, y, color);
     lcd_draw_fast_line(x, y + h - 1, x + w - 1, y + h - 1, color);
@@ -85,14 +108,29 @@ void lcd_draw_rect(int x, int y, int w, int h, int color) {
     lcd_draw_fast_line(x + w - 1, y, x + w - 1, y + h - 1, color);
 }
 
-/* fast fill rect using existing line algorithms */
+/**
+ * Fills a rectangle using existing line algorithms
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param w The width of the rectangle
+ * @param h The height of the rectangle
+ * @param color The color of the rectangle
+ */
 void lcd_fill_rect(int x, int y, int w, int h, int color) {
     for (int16_t i = x; i < x + w; i++) {
         lcd_draw_fast_line(i, y, i, y + h - 1, color);
     }
 }
 
-/* circle from Ada GFX */
+/**
+ * Draws a circle using Ada GFX algorithm
+ *
+ * @param x0 The x-coordinate of the center
+ * @param y0 The y-coordinate of the center
+ * @param r The radius of the circle
+ * @param color The color of the circle
+ */
 void lcd_draw_circle(int x0, int y0, int r, int color) {
     int16_t f = 1 - r;
     int16_t ddF_x = 1;
@@ -126,7 +164,7 @@ void lcd_draw_circle(int x0, int y0, int r, int color) {
     }
 }
 
-void lcd_fill_circle_helper(int x0, int y0, int r, uint8_t corners, int16_t delta, uint16_t color) {
+static void lcd_fill_circle_helper(int x0, int y0, int r, uint8_t corners, int16_t delta, uint16_t color) {
     int16_t f = 1 - r;
     int16_t ddF_x = 1;
     int16_t ddF_y = -2 * r;
@@ -173,7 +211,7 @@ void lcd_fill_circle_helper(int x0, int y0, int r, uint8_t corners, int16_t delt
     }
 }
 
-void lcd_draw_circle_helper(int x0, int y0, int r, uint8_t cornername, int color) {
+static void lcd_draw_circle_helper(int x0, int y0, int r, uint8_t cornername, int color) {
     int16_t f = 1 - r;
     int16_t ddF_x = 1;
     int16_t ddF_y = -2 * r;
@@ -210,12 +248,29 @@ void lcd_draw_circle_helper(int x0, int y0, int r, uint8_t cornername, int color
     }
 }
 
+/**
+ * Fills a circle using existing line algorithms
+ *
+ * @param x0 The x-coordinate of the center
+ * @param y0 The y-coordinate of the center
+ * @param r The radius of the circle
+ * @param color The color of the circle
+ */
 void lcd_fill_circle(int x0, int y0, int r, int color) {
     lcd_draw_fast_line(x0, y0 - r, x0, y0 + r, color);
     lcd_fill_circle_helper(x0, y0, r, 3, 0, color);
 }
 
-/* round rects from Ada GFX just use circle helper and line */
+/**
+ * Draws a round rectangle using existing line algorithms
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param w The width of the rectangle
+ * @param h The height of the rectangle
+ * @param r The radius of the corners
+ * @param color The color of the rectangle
+ */
 void lcd_draw_round_rect(int x, int y, int w, int h, int r, int color) {
     int16_t max_radius = ((w < h) ? w : h) / 2;
     if (r > max_radius) r = max_radius;
@@ -232,6 +287,16 @@ void lcd_draw_round_rect(int x, int y, int w, int h, int r, int color) {
     lcd_draw_circle_helper(x + r, y + h - r - 1, r, 8, color);
 }
 
+/**
+ * Fills a round rectangle using existing line algorithms
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param w The width of the rectangle
+ * @param h The height of the rectangle
+ * @param r The radius of the corners
+ * @param color The color of the rectangle
+ */
 void lcd_fill_round_rect(int x, int y, int w, int h, int r, int color) {
     int16_t max_radius = ((w < h) ? w : h) / 2;
     if (r > max_radius) r = max_radius;
@@ -242,11 +307,19 @@ void lcd_fill_round_rect(int x, int y, int w, int h, int r, int color) {
     lcd_fill_circle_helper(x + r, y + r, r, 2, h - 2 * r - 1, color);
 }
 
-/* checkerboard patterns to simulate greyscale */
 const uint8_t LCD_PATTERN_25[8] = { 0x88, 0x00, 0x22, 0x00, 0x88, 0x00, 0x22, 0x00 };
 const uint8_t LCD_PATTERN_50[8] = { 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55 };
 const uint8_t LCD_PATTERN_75[8] = { 0x77, 0xFF, 0xDD, 0xFF, 0x77, 0xFF, 0xDD, 0xFF };
 
+/**
+ * Fills a rectangle with a checkerboard pattern
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param w The width of the rectangle
+ * @param h The height of the rectangle
+ * @param pattern The checkerboard pattern to use
+ */
 void lcd_fill_rect_pattern(int x, int y, int w, int h, const uint8_t *pattern) {
     for (int j = y; j < y + h; j++) {
         uint8_t pattern_row = pattern[j % 8];
@@ -257,7 +330,16 @@ void lcd_fill_rect_pattern(int x, int y, int w, int h, const uint8_t *pattern) {
     }
 }
 
-/* rotated rects because why not... */
+/**
+ * Draws a rotated rectangle using existing line algorithms
+ *
+ * @param cenX The x-coordinate of the center
+ * @param cenY The y-coordinate of the center
+ * @param w The width of the rectangle
+ * @param h The height of the rectangle
+ * @param angleDeg The angle of rotation in degrees
+ * @param color The color of the rectangle
+ */
 void lcd_draw_rect_rotated(int cenX, int cenY, int w, int h, int angleDeg, int color) {
   if (w < 1 || h < 1) return;
 
@@ -294,7 +376,16 @@ void lcd_draw_rect_rotated(int cenX, int cenY, int w, int h, int angleDeg, int c
   lcd_draw_fast_line(x3, y3, x0, y0, color);
 }
 
-/* all the font rendering crap goes here: */
+/**
+ * Draws a character using the specified font and color
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param c The character to draw
+ * @param font The font to use
+ * @param color The color of the character
+ * @param size The size of the character
+ */
 void lcd_draw_char(int x, int y, unsigned char c, const GFXfont *font, int color, uint8_t size) {
     if (c < font->first || c > font->last) return;
 
@@ -328,6 +419,35 @@ void lcd_draw_char(int x, int y, unsigned char c, const GFXfont *font, int color
     }
 }
 
+/**
+ * Draws a character using the specified font and color with left corner alignment
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param c The character to draw
+ * @param font The font to use
+ * @param color The color of the character
+ * @param size The size of the character
+ */
+void lcd_draw_char_lc(int x, int y, unsigned char c, const GFXfont *font, int color, uint8_t size) {
+    if (c < font->first || c > font->last) return;
+
+    int glyph_index = c - font->first;
+    const GFXglyph *glyph = &font->glyph[glyph_index];
+
+    lcd_draw_char(x, y - (glyph->yOffset * size), c, font, color, size);
+}
+
+/**
+ * Draws a string using the specified font and color
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param str The string to draw
+ * @param font The font to use
+ * @param color The color of the string
+ * @param size The size of the characters
+ */
 void lcd_draw_font(int x, int y, const char *str, const GFXfont *font, int color, uint8_t size) {
     if (!font || !str) return;
 
@@ -351,7 +471,16 @@ void lcd_draw_font(int x, int y, const char *str, const GFXfont *font, int color
     }
 }
 
-/* left upper corner aligned for my stupid brain */
+/**
+ * Draws a string left-upper corner aligned for my stupid brain
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param str The string to draw
+ * @param font The font to use
+ * @param color The color of the string
+ * @param size The size of the characters
+ */
 void lcd_draw_font_lc(int x, int y, const char *str, const GFXfont *font, int color, uint8_t size) {
     int ref_char = 'A';
 
@@ -364,6 +493,19 @@ void lcd_draw_font_lc(int x, int y, const char *str, const GFXfont *font, int co
     lcd_draw_font(x, y - (glyph->yOffset * size), str, font, color, size);
 }
 
+/**
+ * Gets the bounding box of a string using the specified font
+ *
+ * @param str The string to measure
+ * @param font The font to use
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param size The size of the characters
+ * @param x1 Pointer to store the x-coordinate of the top-left corner
+ * @param y1 Pointer to store the y-coordinate of the top-left corner
+ * @param w Pointer to store the width of the bounding box
+ * @param h Pointer to store the height of the bounding box
+ */
 void lcd_get_font_bounds(const char *str, const GFXfont *font, int x, int y, uint8_t size, int *x1, int *y1, int *w, int *h) {
     int cursor_x = x;
     int cursor_y = y;
@@ -405,6 +547,19 @@ void lcd_get_font_bounds(const char *str, const GFXfont *font, int x, int y, uin
     }
 }
 
+/**
+ * Gets the bounding box of a string left-upper corner aligned for my stupid brain
+ *
+ * @param str The string to measure
+ * @param font The font to use
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param size The size of the characters
+ * @param x1 Pointer to store the x-coordinate of the top-left corner
+ * @param y1 Pointer to store the y-coordinate of the top-left corner
+ * @param w Pointer to store the width of the bounding box
+ * @param h Pointer to store the height of the bounding box
+ */
 void lcd_get_font_bounds_lc(const char *str, const GFXfont *font, int x, int y, uint8_t size, int *x1, int *y1, int *w, int *h) {
     int ref_char = 'A';
     if (ref_char < font->first || ref_char > font->last) {

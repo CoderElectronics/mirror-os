@@ -15,8 +15,11 @@
 
 /dts-v1/;
 #include <nordic/nrf52833_qiaa.dtsi>
-#include "mirror_watch-pinctrl.dtsi"
 #include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <zephyr/dt-bindings/sensor/lsm6dso.h>
+#include <zephyr/dt-bindings/sensor/bmp581.h>
+
+#include "mirror_watch-pinctrl.dtsi"
 
 / {
     model = "Mirror Watch PCBA r1";
@@ -67,25 +70,17 @@
 	buttons {
 		compatible = "gpio-keys";
 
-		// REMOVE ON FINAL WATCH
-		btn2: btn2 {
-			/* EVK-ANNA-B4 SW1 button (IO_32). Note: shared with Green LED */
-			gpios = <&gpio0 6 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
-			label = "EVK Push button switch 0";
-			zephyr,code = <INPUT_KEY_0>;
-		};
-
 		btn1: btn1 {
 			gpios = <&gpio0 15 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "Button 1 DOWN";
 			zephyr,code = <INPUT_KEY_0>;
 		};
 
-		/*btn2: btn2 {
+		btn2: btn2 {
 			gpios = <&gpio0 19 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "Button 2 CENTER";
 			zephyr,code = <INPUT_KEY_1>;
-		};*/
+		};
 
 		btn3: btn3 {
 			gpios = <&gpio0 23 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
@@ -103,16 +98,11 @@
 	aliases {
         watchdog0 = &wdt0;
 
-        sw0 = &btn1;
-		sw1 = &btn2;
-		sw2 = &btn3;
-		sw3 = &btn4;
-
 		// just in case i forget later
-		downbtn = &btn1;
-        centerbtn = &btn2;
-        upbtn = &btn3;
-        backbtn = &btn4;
+		btndown = &btn1;
+        btnselect = &btn2;
+        btnup = &btn3;
+        btnback = &btn4;
 
         // hold button 4 to enter mcuboot bootloader (TODO: test)
 		mcuboot-button0 = &btn4;
@@ -176,6 +166,53 @@
 		vib-rated-mv = <2000>;
 		vib-overdrive-mv = <2050>;
 	};
+
+	// TODO: look into power saving modes and measure this
+	bmp581: bmp581@47 {
+        compatible = "bosch,bmp581";
+        reg = <0x47>;
+        status = "okay";
+
+        odr = <BMP581_DT_ODR_0_125_HZ>;
+
+        // according to datasheet 1X temp and pressure OSR should be 0.78Pa noise which is ~0.2ft at sea level
+        press-osr = <BMP581_DT_OVERSAMPLING_1X>;
+        temp-osr = <BMP581_DT_OVERSAMPLING_1X>;
+
+        press-iir = <BMP581_DT_IIR_FILTER_COEFF_7>;
+        temp-iir = <BMP581_DT_IIR_FILTER_COEFF_3>;
+
+        // normal mode power should be very low at 0.125hz, could do low power one shot mode
+        power-mode = <BMP581_DT_MODE_NORMAL>;
+    };
+
+
+   	// TODO: check power consumption and compare with higher data rates, check ranges
+    lsm6dso: lsm6dso@6B {
+        compatible = "st,lsm6dso32";
+        reg = <0x6B>;
+        status = "okay";
+
+        accel-pm = <LSM6DSO_DT_XL_ULP_MODE>;
+        //accel-range = <LSM6DSO_DT_FS_8G>;
+        accel-odr = <LSM6DSO_DT_ODR_1Hz6>;
+
+        gyro-pm = <LSM6DSO_DT_GY_NORMAL_MODE>;
+        //gyro-range = <LSM6DSO_DT_FS_2000DPS>;
+        gyro-odr = <LSM6DSO_DT_ODR_12Hz5>;
+    };
+
+    // TODO: test alarms and LXFO input
+    rv3028: rv3028@52 {
+        compatible = "microcrystal,rv3028";
+        reg = <0x52>;
+        status = "okay";
+
+        clkout-frequency = <32768>;
+        backup-switch-mode = "disabled";
+        int-gpios = <&gpio1 9 GPIO_ACTIVE_LOW>;
+        alarms-count = <1>;
+    };
 };
 
 &ieee802154 {

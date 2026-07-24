@@ -23,6 +23,9 @@ const struct device *lcd_init(void) {
         return NULL;
     }
 
+    lcd_clear();
+    lcd_update();
+
     LOG_INF("LCD init done");
     return display_dev;
 }
@@ -95,6 +98,13 @@ void lcd_set_pixel(int x, int y, int color) {
     }
 }
 
+/**
+ * Returns the pixel color at the given coordinates (0 = black, 1 = white).
+ *
+ * @param x The x-coordinate of the pixel.
+ * @param y The y-coordinate of the pixel.
+ * @return The pixel color (0 = black, 1 = white), or -1 if the coordinates are out of bounds.
+ */
 int lcd_get_pixel(int x, int y) {
     if ((unsigned)x >= DISP_WIDTH || (unsigned)y >= DISP_HEIGHT) return -1;
 

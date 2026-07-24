@@ -49,25 +49,13 @@ int haptics_play(const struct drv2605_rom_data *effect) {
 	return ret;
 }
 
+struct drv2605_rom_data haptics_effect_single(uint8_t num) {
+	return (struct drv2605_rom_data){
+		.library = DRV2605_LIBRARY_LRA,
+		.trigger = DRV2605_MODE_INTERNAL_TRIGGER,
+		.seq_regs[0] = num,
+		.seq_regs[1] = 0,
+	};
+}
 
-/* pre-defined sequences */
-
-const struct drv2605_rom_data haptics_seq_click = {
-	.library = DRV2605_LIBRARY_LRA,
-	.trigger = DRV2605_MODE_INTERNAL_TRIGGER,
-	.seq_regs[0] = 1,
-	.seq_regs[1] = 0,
-};
-
-const struct drv2605_rom_data haptics_seq_escalate = {
-	.library = DRV2605_LIBRARY_LRA,
-	.trigger = DRV2605_MODE_INTERNAL_TRIGGER,
-	.seq_regs[0] = 1,
-	.seq_regs[1] = DRV2605_WAVEFORM_SEQUENCER_WAIT_MS(50),
-	.seq_regs[2] = 2,
-	.seq_regs[3] = DRV2605_WAVEFORM_SEQUENCER_WAIT_MS(50),
-	.seq_regs[4] = 3,
-	.seq_regs[5] = DRV2605_WAVEFORM_SEQUENCER_WAIT_MS(50),
-	.seq_regs[6] = 4,
-	.seq_regs[7] = 0,
-};
+/* can pre-define more here */

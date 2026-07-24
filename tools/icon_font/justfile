@@ -1,0 +1,3 @@
+generate:
+	rm Mirror_Icons12.h || true
+	python3 font_convert.py ./glyphs Mirror_Icons12.h --font-name Mirror_Icons12 --append Mirror_Icons12_Post.h

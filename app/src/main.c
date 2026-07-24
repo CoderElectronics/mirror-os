@@ -1,196 +1,33 @@
-/*
- * Mounts a LittleFS file system on the external MX25R6435F flash and
- * increments a counter stored in a file every time the program runs.
- *
- * If the partition doesn't already hold a valid littlefs image (e.g. first
- * flash of a fresh chip), fs_mount() formats it automatically.
- */
+#include <stdint.h>
 
-/*
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/fs/fs.h>
 #include <zephyr/fs/littlefs.h>
+#include <zephyr/usb/usbd.h>
 #include <zephyr/logging/log.h>
-#include <stdint.h>
-
-LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
-
-#define PARTITION_NODE   DT_NODELABEL(lfs1)
-#define COUNTER_FILE_PATH "/lfs1/boot_count.bin"
-
-FS_FSTAB_DECLARE_ENTRY(PARTITION_NODE);
-
-static int littlefs_mount(struct fs_mount_t *mp)
-{
-	int rc = fs_mount(mp);
-
-	if (rc < 0) {
-		LOG_ERR("Failed to mount %s: %d", mp->mnt_point, rc);
-		return rc;
-	}
-
-	LOG_INF("%s mounted", mp->mnt_point);
-	return 0;
-}
-
-static int read_and_increment_counter(uint32_t *out_value)
-{
-	struct fs_file_t file;
-	uint32_t value = 0;
-	ssize_t rc;
-
-	fs_file_t_init(&file);
-
-	rc = fs_open(&file, COUNTER_FILE_PATH, FS_O_CREATE | FS_O_RDWR);
-	if (rc < 0) {
-		LOG_ERR("Failed to open %s: %d", COUNTER_FILE_PATH, (int)rc);
-		return (int)rc;
-	}
-
-	rc = fs_read(&file, &value, sizeof(value));
-	if (rc < 0) {
-		LOG_ERR("Failed to read counter: %d", (int)rc);
-		fs_close(&file);
-		return (int)rc;
-	}
-	if (rc < (ssize_t)sizeof(value)) {
-		value = 0;
-	}
-
-	value++;
-
-	rc = fs_seek(&file, 0, FS_SEEK_SET);
-	if (rc < 0) {
-		LOG_ERR("Failed to seek: %d", (int)rc);
-		fs_close(&file);
-		return (int)rc;
-	}
-
-	rc = fs_write(&file, &value, sizeof(value));
-	if (rc < 0) {
-		LOG_ERR("Failed to write counter: %d", (int)rc);
-		fs_close(&file);
-		return (int)rc;
-	}
-
-	fs_close(&file);
-	*out_value = value;
-	return 0;
-}
-
-int main(void)
-{
-	struct fs_mount_t *mp = &FS_FSTAB_ENTRY(PARTITION_NODE);
-	uint32_t boot_count;
-	int rc;
-
-	LOG_INF("MX25R6435F + LittleFS boot-counter test");
-
-	rc = littlefs_mount(mp);
-	if (rc < 0) {
-		LOG_ERR("Cannot continue without a mounted file system");
-		return 0;
-	}
-
-	rc = read_and_increment_counter(&boot_count);
-	if (rc < 0) {
-		LOG_ERR("Failed to update boot counter");
-		return 0;
-	}
-
-	printk("Boot count: %u\n", boot_count);
-
-	return 0;
-}
-*/
-
-/*
-#include <zephyr/kernel.h>
-#include <zephyr/device.h>
-#include <zephyr/drivers/display.h>
-#include <zephyr/logging/log.h>
-#include <string.h>
-
-LOG_MODULE_REGISTER(display_test, LOG_LEVEL_INF);
-
-#define DISP_WIDTH 128
-#define DISP_HEIGHT 128
-#define BYTES_PER_LINE (DISP_WIDTH / 8)
-
-static uint8_t disp_buf[(DISP_WIDTH * DISP_HEIGHT) / 8];
-
-int main(void)
-{
-    const struct device *display_dev = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
-
-    if (!device_is_ready(display_dev)) {
-        LOG_ERR("Display device not ready!");
-        return -1;
-    }
-
-    LOG_INF("Display ready. Wiping uninitialized RAM...");
-
-    struct display_buffer_descriptor full_screen_desc = {
-        .pitch = DISP_WIDTH,
-        .width = DISP_WIDTH,
-        .height = DISP_HEIGHT,
-        .buf_size = sizeof(disp_buf)
-    };
-
-    memset(disp_buf, 0x00, sizeof(disp_buf));
-    display_write(display_dev, 0, 0, &full_screen_desc, disp_buf);
-
-    k_msleep(100);
-
-
-    LOG_INF("Beginning continuous loop test...");
-
-    struct display_buffer_descriptor square_desc = {
-        .pitch = DISP_WIDTH,
-        .width = DISP_WIDTH,
-        .height = 64,
-        .buf_size = (DISP_WIDTH * 64) / 8
-    };
-
-    bool draw_square = true;
-
-    while (1) {
-        memset(disp_buf, 0x00, square_desc.buf_size);
-
-        if (draw_square) {
-            for (int i = 0; i < 64; i++) {
-                memset(&disp_buf[(i * BYTES_PER_LINE) + 4], 0xFF, 8);
-            }
-            LOG_INF("Square ON");
-        } else {
-            LOG_INF("Square OFF (Blank)");
-        }
-
-        display_write(display_dev, 0, 32, &square_desc, disp_buf);
-
-        draw_square = !draw_square;
-        k_msleep(2000);
-    }
-
-    return 0;
-}*/
-
-#include <zephyr/kernel.h>
-#include <zephyr/logging/log.h>
+#include <zephyr/drivers/gpio.h>
+#include <zephyr/drivers/haptics/drv2605.h>
 
 #include "haptics/haptics_hal.h"
+#include "input/input_hal.h"
+#include "pmic/pmic_hal.h"
+#include "rtc/rtc_hal.h"
+#include "sensing/baro_hal.h"
+#include "sensing/imu_hal.h"
+#include "usb/usbmode.h"
 
-#include "lcd/fonts/MonaSansDisplay_Medium8pt7b.h"
 #include "lcd/lcd_hal.h"
 #include "lcd/lcd_prim.h"
-#include "lcd/fonts/Org_01.h"
-#include "lcd/fonts/IconFont12.h"
-
 #include "lcd/mixel.h"
+#include "lcd/layouts.h"
+
+#include "lcd/fonts/Org_01.h"
+#include "lcd/fonts/Mirror_Icons12.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
+/*
 void draw_huge_digit(int x, int y, int digit, int color) {
     static const uint8_t digits[10][5] = {
         {7, 5, 5, 5, 7}, {3, 1, 1, 1, 1}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7},
@@ -237,150 +74,25 @@ void draw_face_chunky_digital(int h, int m) {
     lcd_draw_rect(34, 58, 60, 13, 0);
 
     lcd_draw_font_lc(46, 62, "OCT 14", &Org_01, 0, 1);
-}
-
-
-void test_lcd_shapes() {
-    // Clear the VRAM before drawing
-    lcd_clear();
-
-    // 1. Basic Pixels and Lines
-    lcd_set_pixel(5, 5, 1);
-    // Note: The header declares lcd_draw_line, but the implementation is named lcd_draw_fast_line.
-    lcd_draw_fast_line(10, 5, 40, 25, 1);
-
-    // 2. Standard Rectangles
-    // Hollow rectangle
-    lcd_draw_rect(50, 5, 30, 20, 1);
-    // Solid filled rectangle
-    lcd_fill_rect(85, 5, 30, 20, 1);
-
-    // 3. Pattern Fills (Using the included dither patterns)
-    lcd_fill_rect_pattern(10, 35, 30, 20, LCD_PATTERN_25);
-    lcd_fill_rect_pattern(45, 35, 30, 20, LCD_PATTERN_50);
-    lcd_fill_rect_pattern(80, 35, 30, 20, LCD_PATTERN_75);
-
-    // 4. Circles
-    // Hollow circle
-    lcd_draw_circle(25, 80, 12, 1);
-    // Solid filled circle
-    lcd_fill_circle(60, 80, 12, 1);
-
-    // 5. Rounded Rectangles
-    // Hollow rounded rectangle
-    lcd_draw_round_rect(85, 68, 30, 24, 12, 1);
-    // Solid filled rounded rectangle
-    lcd_fill_round_rect(10, 100, 40, 20, 8, 1);
-
-    // Push the local VRAM buffer to the shared window
-    lcd_update();
-}
-
-/*
-// Configuration for the demo list
-#define NUM_MENU_ITEMS 6
-#define ROW_HEIGHT 30
-
-void mixel_scrolling_demo(void) {
-
-    mixel_node_t menu_root;
-    mixel_node_t clip_layer;
-    mixel_node_t scroll_layer;
-    mixel_node_t top_menu_bar;
-    mixel_node_t menu_title;
-
-    mixel_node_t row_containers[NUM_MENU_ITEMS];
-    mixel_node_t row_labels[NUM_MENU_ITEMS];
-    mixel_node_t row_icons[NUM_MENU_ITEMS];
-
-    mixel_label_data_t label_data[NUM_MENU_ITEMS] = {
-        {"Bluetooth", &Org_01, 0, 1},
-        {"Watchface", &Org_01, 0, 1},
-        {"Sensors",   &Org_01, 0, 1},
-        {"Settings",  &Org_01, 0, 1},
-        {"Battery",   &Org_01, 0, 1},
-        {"System",    &Org_01, 0, 1}
-    };
-
-    char *icon_data[NUM_MENU_ITEMS] = {
-        "I", "J", "K", "L", "M", "N"
-    };
-
-    // 1. ROOT CONTAINER (Full screen 128x128)
-    mixel_node_init(&menu_root, 0, 0, DISP_WIDTH, DISP_HEIGHT, false, NULL); //[cite: 2]
-
-    // 2. STATIC CLIP WINDOW (The Viewport Mask)
-    // Locked exactly at Y=16. clip=true ensures nothing draws outside this box.
-    mixel_node_init(&clip_layer, 0, 17, 128, 112, true, NULL);
-    mixel_node_add_child(&menu_root, &clip_layer);
-
-    // 3. SCROLLABLE CONTAINER (The Moving Content)
-    // Child of clip_layer. Starts at local Y=0, clip=false.
-    mixel_node_init(&scroll_layer, 0, 1, 128, 112, false, NULL);
-    mixel_node_add_child(&clip_layer, &scroll_layer);
-
-    // 4. Build the scrollable list hierarchy
-    for (int i = 0; i < NUM_MENU_ITEMS; i++) {
-        // Outline for the box
-        mixel_node_init(&row_containers[i], 4, 4 + (i * ROW_HEIGHT), 120, 26, false, mixel_render_fill_rect_round);
-        row_containers[i].user_data = (void *)1; // 0 = Black outline
-
-        // Fixed Offsets: Set Y=6 and Y=7 so text is physically centered in the 26px box
-        mixel_node_init(&row_icons[i], 7, 7, 12, 12, false, mixel_render_icon);
-        row_icons[i].user_data = icon_data[i];
-
-        mixel_node_init(&row_labels[i], 25, 11, 90, 16, false, mixel_render_label);
-        row_labels[i].user_data = &label_data[i];
-
-        mixel_node_add_child(&row_containers[i], &row_labels[i]);
-        mixel_node_add_child(&row_containers[i], &row_icons[i]);
-        mixel_node_add_child(&scroll_layer, &row_containers[i]);
-    }
-
-    // 5. STATIC MENU BAR
-    // Uses the new mixel_render_fill_rect so the background is solid white (color 1)
-    mixel_node_init(&top_menu_bar, 0, 0, 128, 16, false, mixel_render_fill_rect);
-    top_menu_bar.user_data = (void *)1;
-    mixel_node_add_child(&menu_root, &top_menu_bar);
-
-    // Fixed Title Offset: Y=4 centers it perfectly in the 16px high menu bar
-    static mixel_label_data_t title_data = {"App Menu", &Org_01, 0, 1};
-    mixel_node_init(&menu_title, 5, 5, 60, 16, false, mixel_render_label);
-    menu_title.user_data = &title_data;
-    mixel_node_add_child(&top_menu_bar, &menu_title);
-
-    // 6. RENDER LOOP
-    int scroll_y = 0;
-    int scroll_dir = -1;
-
-    while (1) {
-        lcd_clear(); //[cite: 1, 2]
-
-        // Important: We ONLY animate the inner scroll layer, leaving the clip mask in place!
-        scroll_layer.y = scroll_y;
-
-        mixel_render_tree(&menu_root, 0, 0);
-
-        lcd_update(); //[cite: 1, 2]
-
-        scroll_y += scroll_dir;
-
-        if (scroll_y < -60 || scroll_y > 10) {
-            scroll_dir = -scroll_dir;
-        }
-
-        k_msleep(5);
-    }
 }*/
 
+
+/*
 void mixel_render_icon(mixel_node_t *node, int abs_x, int abs_y) {
     if (!node || !node->user_data) return;
 
-    char *label = (char *)node->user_data;
+    unsigned char label = *(unsigned char *)node->user_data;
 
     // Utilize the left-upper corner aligned font primitive
-    lcd_draw_font_lc(abs_x, abs_y, label, &IconFont12, 0, 1); //[cite: 3, 4]
+    lcd_draw_char_lc(abs_x, abs_y, label, &Mirror_Icons12, 0, 1); //[cite: 3, 4]
 }
+
+typedef struct {
+    const char *text;
+    const GFXfont *font; //[cite: 4]
+    int color;
+    uint8_t size;
+} mixel_label_data_t;
 
 void mixel_render_label(mixel_node_t *node, int abs_x, int abs_y) {
     if (!node || !node->user_data) return;
@@ -420,31 +132,26 @@ void mixel_render_menu_row(mixel_node_t *node, int abs_x, int abs_y) {
     // NEW: If this node is currently selected by the focus manager, draw an indicator
     if (node->is_focused) {
         // Draw a thick black indicator block on the left edge to show the cursor
-        lcd_fill_round_rect(abs_x + 2, abs_y + 2, 8, node->height - 4, node->height / 4, 0); //[cite: 3, 4]
+        //lcd_draw_round_rect(abs_x+1, abs_y+1, node->width-2, node->height-2, (node->height-2) / 3, 0);
+        lcd_draw_round_rect(abs_x+2, abs_y+2, node->width-4, node->height-4, (node->height-4) / 3, 0);
     }
 }
 
-#include <zephyr/kernel.h>
-#include <zephyr/drivers/gpio.h>
-#include "lcd/lcd_hal.h" //[cite: 2]
-#include "lcd/mixel.h"
-
 // 1. Get the GPIO specifications directly from your DTS node labels
-static const struct gpio_dt_spec btn_up = GPIO_DT_SPEC_GET(DT_NODELABEL(btn2), gpios);
-static const struct gpio_dt_spec btn_down = GPIO_DT_SPEC_GET(DT_NODELABEL(btn1), gpios);
-// static const struct gpio_dt_spec btn_select = GPIO_DT_SPEC_GET(DT_NODELABEL(your_select_btn), gpios);
+static const struct gpio_dt_spec btn_up = GPIO_DT_SPEC_GET(DT_ALIAS(upbtn), gpios);
+static const struct gpio_dt_spec btn_down = GPIO_DT_SPEC_GET(DT_ALIAS(downbtn), gpios);
+static const struct gpio_dt_spec btn_select = GPIO_DT_SPEC_GET(DT_ALIAS(selectbtn), gpios);
 
 #define NUM_MENU_ITEMS 6
 #define ROW_HEIGHT 30
 
 void mixel_scrolling_demo(void) {
-    // 2. Initialize the Hardware Buttons
-    if (!gpio_is_ready_dt(&btn_up) || !gpio_is_ready_dt(&btn_down)) {
-        return; // Handle error: buttons not ready in device tree
+    if (!gpio_is_ready_dt(&btn_up) || !gpio_is_ready_dt(&btn_down) || !gpio_is_ready_dt(&btn_select)) {
+        return;
     }
     gpio_pin_configure_dt(&btn_up, GPIO_INPUT);
     gpio_pin_configure_dt(&btn_down, GPIO_INPUT);
-    // gpio_pin_configure_dt(&btn_select, GPIO_INPUT);
+    gpio_pin_configure_dt(&btn_select, GPIO_INPUT);
 
     mixel_node_t menu_root;
     mixel_node_t clip_layer;
@@ -465,32 +172,33 @@ void mixel_scrolling_demo(void) {
         {"System",    &Org_01, 0, 1}
     };
 
-    char *icon_data[NUM_MENU_ITEMS] = {
-        "I", "J", "K", "L", "M", "N"
+    unsigned char icon_data[NUM_MENU_ITEMS] = {
+        ICON_WIFI_TWO,
+        ICON_HOME,
+        ICON_FILTER,
+        ICON_BATTERY_ONE,
+        ICON_BATTERY_TWO,
+        ICON_BATTERY_THREE
     };
 
-    // 1. ROOT CONTAINER (Not focusable)
     mixel_node_init(&menu_root, 0, 0, DISP_WIDTH, DISP_HEIGHT, false, false, NULL); //[cite: 2]
 
-    // 2. STATIC CLIP WINDOW (Not focusable)
     mixel_node_init(&clip_layer, 0, 17, 128, 112, true, false, NULL);
     mixel_node_add_child(&menu_root, &clip_layer);
 
-    // 3. SCROLLABLE CONTAINER (Not focusable)
     mixel_node_init(&scroll_layer, 0, 1, 128, 112, false, false, NULL);
     mixel_node_add_child(&clip_layer, &scroll_layer);
 
     // 4. Build the scrollable list hierarchy
     for (int i = 0; i < NUM_MENU_ITEMS; i++) {
-        // Outline for the box - MARKED AS FOCUSABLE (true) and uses the new row renderer
+        // outline for the box - MARKED AS FOCUSABLE (true)
         mixel_node_init(&row_containers[i], 4, 4 + (i * ROW_HEIGHT), 120, 26, false, true, mixel_render_menu_row);
         row_containers[i].user_data = (void *)1;
 
-        // Fixed Offsets: Set Y=6 and Y=7 so text is physically centered in the 26px box
-        mixel_node_init(&row_icons[i], 12, 7, 12, 12, false, false, mixel_render_icon);
-        row_icons[i].user_data = icon_data[i];
+        mixel_node_init(&row_icons[i], 7, 7, 12, 12, false, false, mixel_render_icon);
+        row_icons[i].user_data = &icon_data[i];
 
-        mixel_node_init(&row_labels[i], 28, 11, 90, 16, false, false, mixel_render_label);
+        mixel_node_init(&row_labels[i], 25, 11, 90, 16, false, false, mixel_render_label);
         row_labels[i].user_data = &label_data[i];
 
         mixel_node_add_child(&row_containers[i], &row_labels[i]);
@@ -498,7 +206,7 @@ void mixel_scrolling_demo(void) {
         mixel_node_add_child(&scroll_layer, &row_containers[i]);
     }
 
-    // 5. STATIC MENU BAR
+    // menu bar
     mixel_node_init(&top_menu_bar, 0, 0, 128, 16, false, false, mixel_render_fill_rect);
     top_menu_bar.user_data = (void *)1;
     mixel_node_add_child(&menu_root, &top_menu_bar);
@@ -508,75 +216,267 @@ void mixel_scrolling_demo(void) {
     menu_title.user_data = &title_data;
     mixel_node_add_child(&top_menu_bar, &menu_title);
 
-    // 6. INITIALIZE FOCUS
-    // Flattens all nodes marked "focusable=true" into the navigation array
+    // flattens all nodes marked "focusable=true" into the navigation array
     mixel_ui_update_focus_list(&menu_root);
 
-    // State tracking for button edge detection
     bool last_up_state = false;
     bool last_down_state = false;
     bool last_select_state = false;
 
-    // 7. RENDER & HARDWARE CONTROL LOOP
+    mixel_anim_t scroll_anim = {0};
+
+    int SCROLL_PADDING = 4;
+    int VIEWPORT_HEIGHT = 112;
+
+    struct drv2605_rom_data click_seq = haptics_effect_single(24);
+    struct drv2605_rom_data success_seq = haptics_effect_single(83);
+
     while (1) {
-        // Note: GPIO_ACTIVE_LOW in DTS means get_dt returns 1 when physically pressed
         bool curr_up_state = gpio_pin_get_dt(&btn_up) == 1;
         bool curr_down_state = gpio_pin_get_dt(&btn_down) == 1;
-        // bool curr_select_state = gpio_pin_get_dt(&btn_select) == 1;
+        bool curr_select_state = gpio_pin_get_dt(&btn_select) == 1;
 
-        // Process UP button (Trigger on press edge)
         if (curr_up_state && !last_up_state) {
             mixel_ui_nav_prev();
+            haptics_play(&click_seq);
         }
-
-        // Process DOWN button (Trigger on press edge)
         if (curr_down_state && !last_down_state) {
             mixel_ui_nav_next();
+            haptics_play(&click_seq);
         }
-
-        /*
-        // Process SELECT button
         if (curr_select_state && !last_select_state) {
-            mixel_node_t *selected = mixel_ui_get_focused();
-            if (selected) {
-                // Do something based on what was selected!
-            }
+            haptics_play(&success_seq);
+            return;
         }
-        */
 
-        // Save states for next loop
         last_up_state = curr_up_state;
         last_down_state = curr_down_state;
-        // last_select_state = curr_select_state;
+        last_select_state = curr_select_state;
 
-        // Auto-Scroll Logic: Keep the focused item inside the clip window
         mixel_node_t *focused_node = mixel_ui_get_focused();
         if (focused_node) {
-            // Calculate where the focused node currently sits on the screen
-            int screen_y = scroll_layer.y + focused_node->y;
+            // track where we *want* the scroll layer to be
+            int target_scroll_y = scroll_layer.y;
 
-            // If the item is above the viewport (0), push the scroll layer down
-            if (screen_y < 0) {
-                scroll_layer.y = -focused_node->y;
+            // for checking bounds, we calculate based on the animation's destination,
+            int virtual_y = (scroll_anim.active) ? scroll_anim.end_val : scroll_layer.y;
+            int screen_y = virtual_y + focused_node->y;
+
+            // check if cursor violates padding boundaries
+            if (screen_y < SCROLL_PADDING) {
+                target_scroll_y = SCROLL_PADDING - focused_node->y;
             }
-            // If the item is below the viewport (112px height), push the scroll layer up
-            else if (screen_y + focused_node->height > 112) {
-                scroll_layer.y = 112 - (focused_node->y + focused_node->height);
+            else if (screen_y + focused_node->height > VIEWPORT_HEIGHT - SCROLL_PADDING) {
+                target_scroll_y = (VIEWPORT_HEIGHT - SCROLL_PADDING) - (focused_node->y + focused_node->height);
+            }
+
+            // if the target changed and we aren't currently heading there, start a smooth 150ms slide
+            if (target_scroll_y != scroll_layer.y &&
+                (!scroll_anim.active || scroll_anim.end_val != target_scroll_y)) {
+
+                mixel_anim_start(&scroll_anim, &scroll_layer.y, target_scroll_y, 300);
             }
         }
 
-        lcd_clear(); //[cite: 1, 2]
+        mixel_anim_tick(&scroll_anim);
 
-        // Traverse and render the tree
+        lcd_clear();
         mixel_render_tree(&menu_root, 0, 0);
+        lcd_update();
 
-        lcd_update(); //[cite: 1, 2]
+        k_msleep(15);
+    }
+}*/
 
-        // Sleep to yield the thread and handle button debounce
+/*
+void haptics_demo(void) {
+    // 2. Initialize the Hardware Buttons
+    if (!gpio_is_ready_dt(&btn_up) || !gpio_is_ready_dt(&btn_down) || !gpio_is_ready_dt(&btn_select)) {
+        return; // Handle error: buttons not ready in device tree
+    }
+    gpio_pin_configure_dt(&btn_up, GPIO_INPUT);
+    gpio_pin_configure_dt(&btn_down, GPIO_INPUT);
+    gpio_pin_configure_dt(&btn_select, GPIO_INPUT);
+
+    bool last_up_state = false;
+    bool last_down_state = false;
+    bool last_select_state = false;
+    bool changed = true;
+    int effect_num = 0;
+
+    while (1) {
+        bool curr_up_state = gpio_pin_get_dt(&btn_up) == 1;
+        bool curr_down_state = gpio_pin_get_dt(&btn_down) == 1;
+        bool curr_select_state = gpio_pin_get_dt(&btn_select) == 1;
+
+        if (curr_up_state && !last_up_state && effect_num < 124 ) {
+            effect_num++;
+            changed = true;
+        }
+        if (curr_down_state && !last_down_state && effect_num > 0) {
+            effect_num--;
+            changed = true;
+        }
+        if (curr_select_state && !last_select_state) {
+            struct drv2605_rom_data cur_effect = haptics_effect_single(effect_num);
+            haptics_play(&cur_effect);
+            k_msleep(250);
+        }
+
+        if (changed) {
+            char str[34];
+            snprintf(str, sizeof(str), "%d", effect_num);
+
+            lcd_clear();
+            lcd_draw_font_lc(10, 10, "Effect #", &Org_01, 1, 2);
+            lcd_draw_font_lc(10, 25, str, &Org_01, 1, 7);
+            lcd_update();
+            changed = false;
+
+            k_msleep(250);
+        }
+
         k_msleep(33);
     }
+}*/
+
+// Define action IDs for handling the result
+enum {
+    MENU_ACTION_BLUETOOTH = 1,
+    MENU_ACTION_WATCHFACE,
+    MENU_ACTION_SENSORS
+};
+
+// 1. Declare your items (Statically allocated to save stack/heap space)
+static mixel_menu_item_t my_menu_items[] = {
+    {.text = "Bluetooth", .icon = 'A',    .action_id = MENU_ACTION_BLUETOOTH},
+    {.text = "Watchface", .icon = 'B',        .action_id = MENU_ACTION_WATCHFACE},
+    {.text = "Sensors",   .icon = 'C',      .action_id = MENU_ACTION_SENSORS},
+    {.text = "Demo 1",    .icon = 'D',  .action_id = MENU_ACTION_BLUETOOTH},
+    {.text = "Demo 2",    .icon = 'E',    .action_id = MENU_ACTION_WATCHFACE},
+    {.text = "Demo 3",    .icon = 'F',        .action_id = MENU_ACTION_SENSORS},
+    {.text = "Demo 4",    .icon = 'G',    .action_id = MENU_ACTION_BLUETOOTH},
+    {.text = "Demo 5",    .icon = 'H',        .action_id = MENU_ACTION_WATCHFACE},
+    {.text = "Demo 6",    .icon = 'I',        .action_id = MENU_ACTION_SENSORS}
+};
+
+void mixel_layout_demo() {
+    int count = sizeof(my_menu_items) / sizeof(my_menu_items[0]);
+
+    // Blocks until user selects an option
+    int selection = layouts_menu_scroll("App Menu", &Org_01, my_menu_items, count);
+
+    // 3. Handle the returned ID
+    switch(selection) {
+        case MENU_ACTION_BLUETOOTH:
+            // open bluetooth app
+            break;
+        case MENU_ACTION_WATCHFACE:
+            // open watchface picker
+            break;
+    }
+
 }
 
+#define MAX_PATH_LEN 128
+void storage_demo(void) {
+    int index = 0;
+    const char *mnt_point_name = NULL;
+    int rc;
+
+    printk("Scanning available mount points...\n");
+
+    /* Loop through all active mounts until fs_readmount returns no more items */
+    while (fs_readmount(&index, &mnt_point_name) == 0 && mnt_point_name != NULL) {
+        char file_path[MAX_PATH_LEN];
+        struct fs_file_t file;
+
+        printk("Found mount point: %s\n", mnt_point_name);
+
+        /* Safeguard against buffer overflows while constructing the path */
+        rc = snprintf(file_path, sizeof(file_path), "%s/test.txt", mnt_point_name);
+        if (rc < 0 || rc >= sizeof(file_path)) {
+            printk("Error: Path length too long for %s\n", mnt_point_name);
+            continue;
+        }
+
+        /* Initialize file system file structure object */
+        fs_file_t_init(&file);
+
+        /* Create the file if it does not exist, and open it for writing */
+        rc = fs_open(&file, file_path, FS_O_CREATE | FS_O_WRITE);
+        if (rc < 0) {
+            printk("Failed to create file %s (Error: %d)\n", file_path, rc);
+            continue;
+        }
+
+        /* Write text to the file */
+        const char *text = "Hello from Zephyr RTOS!";
+        rc = fs_write(&file, text, strlen(text));
+        if (rc < 0) {
+            printk("Failed to write to file %s (Error: %d)\n", file_path, rc);
+        } else {
+            printk("Successfully created and wrote to: %s\n", file_path);
+        }
+
+        /* Always close the file handle to flush data and release resources */
+        fs_close(&file);
+    }
+
+    printk("Finished iterating mounts.\n");
+}
+
+/*
+USBD_DEVICE_DEFINE(sample_usbd,
+                   DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)),
+                   0x2FE3, 0x0001);
+
+USBD_CONFIGURATION_DEFINE(sample_config, USB_SCD_SELF_POWERED, 100, NULL);
+
+USBD_DESC_LANG_DEFINE(sample_lang);
+USBD_DESC_MANUFACTURER_DEFINE(sample_mfr, "Nordic Semiconductor");
+USBD_DESC_PRODUCT_DEFINE(sample_product, "nRF52833 Storage");
+*/
+
+/**
+ * @brief Configures, initializes, and enables the new USBD stack.
+ */
+/*int setup_usb_storage(void)
+{
+    int ret;
+
+    usbd_add_descriptor(&sample_usbd, &sample_lang);
+    usbd_add_descriptor(&sample_usbd, &sample_mfr);
+    usbd_add_descriptor(&sample_usbd, &sample_product);
+
+    ret = usbd_add_configuration(&sample_usbd, USBD_SPEED_FS, &sample_config);
+    if (ret) {
+        LOG_ERR("Failed to add configuration: %d", ret);
+        return ret;
+    }
+
+    ret = usbd_register_all_classes(&sample_usbd, USBD_SPEED_FS, 1, NULL);
+    if (ret) {
+        LOG_ERR("Failed to register USB classes: %d", ret);
+        return ret;
+    }
+
+    ret = usbd_init(&sample_usbd);
+    if (ret) {
+        LOG_ERR("Failed to initialize USB device: %d", ret);
+        return ret;
+    }
+
+    ret = usbd_enable(&sample_usbd);
+    if (ret) {
+        LOG_ERR("Failed to enable USB device: %d", ret);
+        return ret;
+    }
+
+    LOG_INF("USBD stack enabled successfully. Mass Storage should be visible!");
+
+    return 0;
+}*/
 
 int main(void) {
     const struct device *display_handle = lcd_init();
@@ -591,26 +491,22 @@ int main(void) {
         return -1;
     }
 
-
-    lcd_clear();
-    lcd_update();
+    const struct input_hal_device *input_handle = input_init();
+    if (!input_handle) {
+        LOG_ERR("Failed to get input handle.");
+        return -1;
+    }
 
     k_msleep(100);
 
-    int artificial_h = 11;
+    //mixel_scrolling_demo();
+    //storage_demo();
+    //setup_usb_storage();
+    //haptics_demo();
+    mixel_layout_demo();
+
+    /*int artificial_h = 11;
     int artificial_m = 58;
-
-    //test_lcd_shapes();
-
-    mixel_scrolling_demo();
-
-    lcd_fill_rect(0, 0, 128, 16, 1);
-    lcd_draw_font_lc(5, 5, "What's up buttercup?", &Org_01, 0, 1);
-    lcd_draw_font_lc(5, 60, "Hello, World!", &MonaSansDisplay_Medium8pt7b, 1, 1);
-    lcd_draw_font_lc(5, 100, "QRSTUVWXYZ", &IconFont12, 1, 1);
-    lcd_update();
-    k_msleep(5000);
-    haptics_play(&haptics_seq_escalate);
 
     while (1) {
         lcd_clear();
@@ -625,6 +521,8 @@ int main(void) {
         }
 
         k_msleep(1000);
-    }
+        }*/
+
+    k_msleep(100000);
     return 0;
 }
