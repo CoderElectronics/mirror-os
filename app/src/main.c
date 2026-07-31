@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdbool.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
@@ -24,6 +25,10 @@
 
 #include "lcd/fonts/Org_01.h"
 #include "lcd/fonts/Mirror_Icons12.h"
+
+#include "apps/face_analog.h"
+#include "apps/face_digital.h"
+#include "apps/demo_haptics.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
@@ -74,218 +79,6 @@ void draw_face_chunky_digital(int h, int m) {
     lcd_draw_rect(34, 58, 60, 13, 0);
 
     lcd_draw_font_lc(46, 62, "OCT 14", &Org_01, 0, 1);
-}*/
-
-
-/*
-void mixel_render_icon(mixel_node_t *node, int abs_x, int abs_y) {
-    if (!node || !node->user_data) return;
-
-    unsigned char label = *(unsigned char *)node->user_data;
-
-    // Utilize the left-upper corner aligned font primitive
-    lcd_draw_char_lc(abs_x, abs_y, label, &Mirror_Icons12, 0, 1); //[cite: 3, 4]
-}
-
-typedef struct {
-    const char *text;
-    const GFXfont *font; //[cite: 4]
-    int color;
-    uint8_t size;
-} mixel_label_data_t;
-
-void mixel_render_label(mixel_node_t *node, int abs_x, int abs_y) {
-    if (!node || !node->user_data) return;
-
-    mixel_label_data_t *label = (mixel_label_data_t *)node->user_data;
-
-    // Utilize the left-upper corner aligned font primitive
-    lcd_draw_font_lc(abs_x, abs_y, label->text, label->font, label->color, label->size); //[cite: 3, 4]
-}
-
-void mixel_render_fill_rect(mixel_node_t *node, int abs_x, int abs_y) {
-    int color = (int)(intptr_t)node->user_data;
-    // Utilize the fast solid fill primitive
-    lcd_fill_rect(abs_x, abs_y, node->width, node->height, color); //[cite: 3, 4]
-}
-
-void mixel_render_fill_rect_round(mixel_node_t *node, int abs_x, int abs_y) {
-    int color = (int)(intptr_t)node->user_data;
-    // Utilize the fast solid fill primitive
-    lcd_fill_round_rect(abs_x, abs_y, node->width, node->height, node->height / 3, color); //[cite: 3, 4]
-}
-
-void mixel_render_rect(mixel_node_t *node, int abs_x, int abs_y) {
-    // Cast user_data directly to an integer for the color value
-    int color = (int)(intptr_t)node->user_data;
-
-    // Utilize the fast rect drawing primitive[cite: 3]
-    lcd_draw_rect(abs_x, abs_y, node->width, node->height, color); //[cite: 3]
-}
-
-void mixel_render_menu_row(mixel_node_t *node, int abs_x, int abs_y) {
-    int color = (int)(intptr_t)node->user_data;
-
-    // Draw the standard row background primitive
-    lcd_fill_round_rect(abs_x, abs_y, node->width, node->height, node->height / 3, color); //[cite: 3, 4]
-
-    // NEW: If this node is currently selected by the focus manager, draw an indicator
-    if (node->is_focused) {
-        // Draw a thick black indicator block on the left edge to show the cursor
-        //lcd_draw_round_rect(abs_x+1, abs_y+1, node->width-2, node->height-2, (node->height-2) / 3, 0);
-        lcd_draw_round_rect(abs_x+2, abs_y+2, node->width-4, node->height-4, (node->height-4) / 3, 0);
-    }
-}
-
-// 1. Get the GPIO specifications directly from your DTS node labels
-static const struct gpio_dt_spec btn_up = GPIO_DT_SPEC_GET(DT_ALIAS(upbtn), gpios);
-static const struct gpio_dt_spec btn_down = GPIO_DT_SPEC_GET(DT_ALIAS(downbtn), gpios);
-static const struct gpio_dt_spec btn_select = GPIO_DT_SPEC_GET(DT_ALIAS(selectbtn), gpios);
-
-#define NUM_MENU_ITEMS 6
-#define ROW_HEIGHT 30
-
-void mixel_scrolling_demo(void) {
-    if (!gpio_is_ready_dt(&btn_up) || !gpio_is_ready_dt(&btn_down) || !gpio_is_ready_dt(&btn_select)) {
-        return;
-    }
-    gpio_pin_configure_dt(&btn_up, GPIO_INPUT);
-    gpio_pin_configure_dt(&btn_down, GPIO_INPUT);
-    gpio_pin_configure_dt(&btn_select, GPIO_INPUT);
-
-    mixel_node_t menu_root;
-    mixel_node_t clip_layer;
-    mixel_node_t scroll_layer;
-    mixel_node_t top_menu_bar;
-    mixel_node_t menu_title;
-
-    mixel_node_t row_containers[NUM_MENU_ITEMS];
-    mixel_node_t row_labels[NUM_MENU_ITEMS];
-    mixel_node_t row_icons[NUM_MENU_ITEMS];
-
-    mixel_label_data_t label_data[NUM_MENU_ITEMS] = {
-        {"Bluetooth", &Org_01, 0, 1},
-        {"Watchface", &Org_01, 0, 1},
-        {"Sensors",   &Org_01, 0, 1},
-        {"Settings",  &Org_01, 0, 1},
-        {"Battery",   &Org_01, 0, 1},
-        {"System",    &Org_01, 0, 1}
-    };
-
-    unsigned char icon_data[NUM_MENU_ITEMS] = {
-        ICON_WIFI_TWO,
-        ICON_HOME,
-        ICON_FILTER,
-        ICON_BATTERY_ONE,
-        ICON_BATTERY_TWO,
-        ICON_BATTERY_THREE
-    };
-
-    mixel_node_init(&menu_root, 0, 0, DISP_WIDTH, DISP_HEIGHT, false, false, NULL); //[cite: 2]
-
-    mixel_node_init(&clip_layer, 0, 17, 128, 112, true, false, NULL);
-    mixel_node_add_child(&menu_root, &clip_layer);
-
-    mixel_node_init(&scroll_layer, 0, 1, 128, 112, false, false, NULL);
-    mixel_node_add_child(&clip_layer, &scroll_layer);
-
-    // 4. Build the scrollable list hierarchy
-    for (int i = 0; i < NUM_MENU_ITEMS; i++) {
-        // outline for the box - MARKED AS FOCUSABLE (true)
-        mixel_node_init(&row_containers[i], 4, 4 + (i * ROW_HEIGHT), 120, 26, false, true, mixel_render_menu_row);
-        row_containers[i].user_data = (void *)1;
-
-        mixel_node_init(&row_icons[i], 7, 7, 12, 12, false, false, mixel_render_icon);
-        row_icons[i].user_data = &icon_data[i];
-
-        mixel_node_init(&row_labels[i], 25, 11, 90, 16, false, false, mixel_render_label);
-        row_labels[i].user_data = &label_data[i];
-
-        mixel_node_add_child(&row_containers[i], &row_labels[i]);
-        mixel_node_add_child(&row_containers[i], &row_icons[i]);
-        mixel_node_add_child(&scroll_layer, &row_containers[i]);
-    }
-
-    // menu bar
-    mixel_node_init(&top_menu_bar, 0, 0, 128, 16, false, false, mixel_render_fill_rect);
-    top_menu_bar.user_data = (void *)1;
-    mixel_node_add_child(&menu_root, &top_menu_bar);
-
-    static mixel_label_data_t title_data = {"App Menu", &Org_01, 0, 1};
-    mixel_node_init(&menu_title, 5, 5, 60, 16, false, false, mixel_render_label);
-    menu_title.user_data = &title_data;
-    mixel_node_add_child(&top_menu_bar, &menu_title);
-
-    // flattens all nodes marked "focusable=true" into the navigation array
-    mixel_ui_update_focus_list(&menu_root);
-
-    bool last_up_state = false;
-    bool last_down_state = false;
-    bool last_select_state = false;
-
-    mixel_anim_t scroll_anim = {0};
-
-    int SCROLL_PADDING = 4;
-    int VIEWPORT_HEIGHT = 112;
-
-    struct drv2605_rom_data click_seq = haptics_effect_single(24);
-    struct drv2605_rom_data success_seq = haptics_effect_single(83);
-
-    while (1) {
-        bool curr_up_state = gpio_pin_get_dt(&btn_up) == 1;
-        bool curr_down_state = gpio_pin_get_dt(&btn_down) == 1;
-        bool curr_select_state = gpio_pin_get_dt(&btn_select) == 1;
-
-        if (curr_up_state && !last_up_state) {
-            mixel_ui_nav_prev();
-            haptics_play(&click_seq);
-        }
-        if (curr_down_state && !last_down_state) {
-            mixel_ui_nav_next();
-            haptics_play(&click_seq);
-        }
-        if (curr_select_state && !last_select_state) {
-            haptics_play(&success_seq);
-            return;
-        }
-
-        last_up_state = curr_up_state;
-        last_down_state = curr_down_state;
-        last_select_state = curr_select_state;
-
-        mixel_node_t *focused_node = mixel_ui_get_focused();
-        if (focused_node) {
-            // track where we *want* the scroll layer to be
-            int target_scroll_y = scroll_layer.y;
-
-            // for checking bounds, we calculate based on the animation's destination,
-            int virtual_y = (scroll_anim.active) ? scroll_anim.end_val : scroll_layer.y;
-            int screen_y = virtual_y + focused_node->y;
-
-            // check if cursor violates padding boundaries
-            if (screen_y < SCROLL_PADDING) {
-                target_scroll_y = SCROLL_PADDING - focused_node->y;
-            }
-            else if (screen_y + focused_node->height > VIEWPORT_HEIGHT - SCROLL_PADDING) {
-                target_scroll_y = (VIEWPORT_HEIGHT - SCROLL_PADDING) - (focused_node->y + focused_node->height);
-            }
-
-            // if the target changed and we aren't currently heading there, start a smooth 150ms slide
-            if (target_scroll_y != scroll_layer.y &&
-                (!scroll_anim.active || scroll_anim.end_val != target_scroll_y)) {
-
-                mixel_anim_start(&scroll_anim, &scroll_layer.y, target_scroll_y, 300);
-            }
-        }
-
-        mixel_anim_tick(&scroll_anim);
-
-        lcd_clear();
-        mixel_render_tree(&menu_root, 0, 0);
-        lcd_update();
-
-        k_msleep(15);
-    }
 }*/
 
 /*
@@ -340,27 +133,84 @@ void haptics_demo(void) {
     }
 }*/
 
+void watch_simulated_loop(void (*face_ptr)(int, int, int, bool)) {
+    int artificial_h = 10;
+    int artificial_m = 9;
+
+    while (1) {
+        lcd_clear(1);
+        face_ptr(artificial_h, artificial_m, 0, false);
+        lcd_update();
+
+        // Timekeeping simulation
+        artificial_m++;
+
+        if (artificial_m >= 60) {
+            artificial_m = 0;
+            artificial_h++;
+            if (artificial_h >= 24) artificial_h = 0;
+        }
+
+        k_msleep(60000);
+    }
+}
+
 // Define action IDs for handling the result
 enum {
-    MENU_ACTION_BLUETOOTH = 1,
-    MENU_ACTION_WATCHFACE,
-    MENU_ACTION_SENSORS
+    SETTINGS_THREAD = 1,
+    SETTINGS_BLUETOOTH,
+    SETTINGS_BATTERY,
+    SETTINGS_HAPTICS,
+    SETTINGS_SENSORS,
+    SETTINGS_STORAGE,
+    SETTINGS_TIME,
+    SETTINGS_ABOUT
 };
 
 // 1. Declare your items (Statically allocated to save stack/heap space)
-static mixel_menu_item_t my_menu_items[] = {
-    {.text = "Bluetooth", .icon = 'A',    .action_id = MENU_ACTION_BLUETOOTH},
-    {.text = "Watchface", .icon = 'B',        .action_id = MENU_ACTION_WATCHFACE},
-    {.text = "Sensors",   .icon = 'C',      .action_id = MENU_ACTION_SENSORS},
-    {.text = "Demo 1",    .icon = 'D',  .action_id = MENU_ACTION_BLUETOOTH},
-    {.text = "Demo 2",    .icon = 'E',    .action_id = MENU_ACTION_WATCHFACE},
-    {.text = "Demo 3",    .icon = 'F',        .action_id = MENU_ACTION_SENSORS},
-    {.text = "Demo 4",    .icon = 'G',    .action_id = MENU_ACTION_BLUETOOTH},
-    {.text = "Demo 5",    .icon = 'H',        .action_id = MENU_ACTION_WATCHFACE},
-    {.text = "Demo 6",    .icon = 'I',        .action_id = MENU_ACTION_SENSORS}
+static layouts_menu_item_t system_settings_items[] = {
+    {.text = "Thread",     .icon = ICON_TEXT,       .action_id = SETTINGS_THREAD},
+    {.text = "Bluetooth",  .icon = ICON_PLAY,       .action_id = SETTINGS_BLUETOOTH},
+    {.text = "Battery",    .icon = ICON_DPAD,       .action_id = SETTINGS_BATTERY},
+    {.text = "Haptics",    .icon = ICON_CLICK_FINGER,       .action_id = SETTINGS_HAPTICS},
+    {.text = "Sensors",    .icon = ICON_TEXT,       .action_id = SETTINGS_SENSORS},
+    {.text = "Storage",    .icon = ICON_PLAY,       .action_id = SETTINGS_STORAGE},
+    {.text = "Time",       .icon = ICON_DPAD,       .action_id = SETTINGS_TIME},
+    {.text = "About",      .icon = ICON_CLICK_FINGER,       .action_id = SETTINGS_ABOUT},
+};
+
+void system_settings() {
+    LOG_INF("Started settings");
+
+    int count = sizeof(system_settings_items) / sizeof(system_settings_items[0]);
+    int selection = layouts_menu_scroll("Settings", &Org_01, system_settings_items, count);
+
+    switch(selection) {
+        case -1:
+            break;
+    }
+
+}
+
+// Define action IDs for handling the result
+enum {
+    MENU_ACTION_DIGITAL = 1,
+    MENU_ACTION_ANALOG,
+    MENU_ACTION_HAPTIC,
+    MENU_ACTION_SETTINGS
+};
+
+// 1. Declare your items (Statically allocated to save stack/heap space)
+static layouts_menu_item_t my_menu_items[] = {
+    {.text = "Digital Face", .icon = ICON_TEXT,         .action_id = MENU_ACTION_DIGITAL},
+    {.text = "Analog Face",  .icon = ICON_PLAY,         .action_id = MENU_ACTION_ANALOG},
+    {.text = "Haptic Demo",  .icon = ICON_DPAD,         .action_id = MENU_ACTION_HAPTIC},
+    {.text = "Settings",     .icon = ICON_CLICK_FINGER, .action_id = MENU_ACTION_SETTINGS},
 };
 
 void mixel_layout_demo() {
+    LOG_INF("Started layout demo");
+
     int count = sizeof(my_menu_items) / sizeof(my_menu_items[0]);
 
     // Blocks until user selects an option
@@ -368,11 +218,19 @@ void mixel_layout_demo() {
 
     // 3. Handle the returned ID
     switch(selection) {
-        case MENU_ACTION_BLUETOOTH:
-            // open bluetooth app
+        case MENU_ACTION_DIGITAL:
+            watch_simulated_loop(&face_digital);
             break;
-        case MENU_ACTION_WATCHFACE:
-            // open watchface picker
+        case MENU_ACTION_ANALOG:
+            watch_simulated_loop(&face_analog);
+            break;
+        case MENU_ACTION_HAPTIC:
+            demo_haptics();
+            break;
+        case MENU_ACTION_SETTINGS:
+            system_settings();
+            break;
+        case -1:
             break;
     }
 
@@ -424,6 +282,44 @@ void storage_demo(void) {
     }
 
     printk("Finished iterating mounts.\n");
+}
+
+void storage_list_files(void)
+{
+	struct fs_dir_t dirp;
+	static struct fs_dirent entry;
+	int rc;
+
+	fs_dir_t_init(&dirp);
+
+	rc = fs_opendir(&dirp, "/storage");
+	if (rc < 0) {
+		printk("storage: failed to open /storage (%d)\n", rc);
+		return;
+	}
+
+	printk("Files in /storage:\n");
+
+	for (;;) {
+		rc = fs_readdir(&dirp, &entry);
+		if (rc < 0) {
+			printk("storage: fs_readdir failed (%d)\n", rc);
+			break;
+		}
+
+		/* entry.name[0] == 0 marks end-of-directory */
+		if (entry.name[0] == 0) {
+			break;
+		}
+
+		if (entry.type == FS_DIR_ENTRY_DIR) {
+			printk("  [DIR ] %s\n", entry.name);
+		} else {
+			printk("  [FILE] %-32s %zu bytes\n", entry.name, (size_t)entry.size);
+		}
+	}
+
+	fs_closedir(&dirp);
 }
 
 /*
@@ -478,6 +374,7 @@ USBD_DESC_PRODUCT_DEFINE(sample_product, "nRF52833 Storage");
     return 0;
 }*/
 
+
 int main(void) {
     const struct device *display_handle = lcd_init();
     if (!display_handle) {
@@ -503,25 +400,11 @@ int main(void) {
     //storage_demo();
     //setup_usb_storage();
     //haptics_demo();
-    mixel_layout_demo();
+    storage_list_files();
 
-    /*int artificial_h = 11;
-    int artificial_m = 58;
-
-    while (1) {
-        lcd_clear();
-        draw_face_chunky_digital(artificial_h, artificial_m);
-        lcd_update();
-
-        artificial_m++;
-        if (artificial_m >= 60) {
-            artificial_m = 0;
-            artificial_h++;
-            if (artificial_h >= 24) artificial_h = 0;
-        }
-
-        k_msleep(1000);
-        }*/
+    for (;;) {
+        mixel_layout_demo();
+    }
 
     k_msleep(100000);
     return 0;

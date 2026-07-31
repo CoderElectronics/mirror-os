@@ -11,7 +11,7 @@
 const struct device *lcd_init(void);
 const struct device *lcd_handle(void);
 
-void lcd_clear(void);
+void lcd_clear(int color);
 void lcd_update(void);
 void lcd_update_area(const uint16_t x, const uint16_t y, const uint16_t w, const uint16_t h);
 void lcd_set_clip(int x, int y, int w, int h);

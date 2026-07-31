@@ -136,6 +136,7 @@
 	status = "okay";
 };
 
+// TODO: check on this later to fix power consumption, reduces by 0.7mA avg.
 &uart0 {
 	compatible = "nordic,nrf-uarte";
 	status = "okay";

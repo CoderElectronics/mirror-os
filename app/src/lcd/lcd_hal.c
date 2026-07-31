@@ -23,7 +23,7 @@ const struct device *lcd_init(void) {
         return NULL;
     }
 
-    lcd_clear();
+    lcd_clear(0);
     lcd_update();
 
     LOG_INF("LCD init done");
@@ -39,8 +39,8 @@ uint8_t* lcd_buff_handle(void) {
 }
 
 /* clear the framebuffer */
-void lcd_clear(void) {
-    memset(disp_buf, 0xFF, sizeof(disp_buf));
+void lcd_clear(int color) {
+    memset(disp_buf, color == 0 ? 0xFF : 0x00, sizeof(disp_buf));
 }
 
 /* update the display with the framebuffer */

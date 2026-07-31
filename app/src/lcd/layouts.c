@@ -6,6 +6,23 @@
 #include "lcd/lcd_hal.h"
 #include "haptics/haptics_hal.h"
 #include "lcd/fonts/Mirror_Icons12.h"
+#include "lcd/fonts/Org_01.h"
+
+/**
+ * OS wide common rendering widgets
+ */
+void layouts_render_top_bar(mixel_node_t *node, int abs_x, int abs_y) {
+    if (!node || !node->user_data) return;
+
+    layouts_top_bar_data_t *top_bar = (layouts_top_bar_data_t *)node->user_data;
+
+    lcd_fill_rect(abs_x, abs_y, node->width, node->height, 1);
+    lcd_draw_font_lc(abs_x + 5, abs_y + 5, top_bar->label, &Org_01, 0, 1);
+
+    lcd_draw_char_lc(abs_x + node->width - Mirror_Icons12.yAdvance - ((node->height / 2) - (Mirror_Icons12.yAdvance / 2)),
+        abs_y + (node->height / 2) - (Mirror_Icons12.yAdvance / 2),
+        top_bar->icon, &Mirror_Icons12, 0, 1);
+}
 
 /**
  * generic reusable rendering widgets for different layouts.
@@ -20,7 +37,7 @@ void layouts_render_icon(mixel_node_t *node, int abs_x, int abs_y) {
 void layouts_render_label(mixel_node_t *node, int abs_x, int abs_y) {
     if (!node || !node->user_data) return;
 
-    mixel_label_data_t *label = (mixel_label_data_t *)node->user_data;
+    layouts_label_data_t *label = (layouts_label_data_t *)node->user_data;
     lcd_draw_font_lc(abs_x, abs_y, label->text, label->font, label->color, label->size);
 }
 
@@ -62,9 +79,8 @@ void layouts_render_menu_row(mixel_node_t *node, int abs_x, int abs_y) {
  * @param num_items Number of items in the array.
  * @return int The action_id of the selected item, or -1 if canceled/errored.
  */
-int layouts_menu_scroll(const char *title, const void *font, mixel_menu_item_t *items, size_t num_items) {
-    mixel_node_t menu_root, clip_layer, scroll_layer, top_menu_bar, menu_title;
-    mixel_label_data_t title_data = {title, font, 0, 1};
+int layouts_menu_scroll(const char *title, const void *font, layouts_menu_item_t *items, size_t num_items) {
+    mixel_node_t menu_root, clip_layer, scroll_layer, top_menu_bar;
 
     mixel_node_init(&menu_root, 0, 0, DISP_WIDTH, DISP_HEIGHT, false, false, NULL);
 
@@ -75,7 +91,7 @@ int layouts_menu_scroll(const char *title, const void *font, mixel_menu_item_t *
     mixel_node_add_child(&clip_layer, &scroll_layer);
 
     for (size_t i = 0; i < num_items; i++) {
-        mixel_menu_item_t *item = &items[i];
+        layouts_menu_item_t *item = &items[i];
 
         item->label_data.text = item->text;
         item->label_data.font = font;
@@ -97,30 +113,30 @@ int layouts_menu_scroll(const char *title, const void *font, mixel_menu_item_t *
     }
 
     // top menu bar
-    mixel_node_init(&top_menu_bar, 0, 0, 128, 16, false, false, layouts_render_fill_rect);
-    top_menu_bar.user_data = (void *)1;
+    mixel_node_init(&top_menu_bar, 0, 0, 128, 16, false, false, layouts_render_top_bar);
+    layouts_top_bar_data_t top_bar_data = {title, ICON_BATTERY_TWO};
+    top_menu_bar.user_data = &top_bar_data;
     mixel_node_add_child(&menu_root, &top_menu_bar);
-
-    mixel_node_init(&menu_title, 5, 5, 60, 16, false, false, layouts_render_label);
-    menu_title.user_data = &title_data;
-    mixel_node_add_child(&top_menu_bar, &menu_title);
 
     // flattens all newly created nodes into the internal focus array[cite: 2]
     mixel_ui_update_focus_list(&menu_root);
 
-    bool last_up_state = false, last_down_state = false, last_select_state = false;
+    bool curr_up_state, curr_down_state, curr_select_state, curr_back_state;
+    bool last_up_state = false, last_down_state = false, last_select_state = false, last_back_state = false;
     mixel_anim_t scroll_anim = {0};
     int selected_action_id = -1;
 
     struct drv2605_rom_data click_seq = haptics_effect_single(24);
     struct drv2605_rom_data success_seq = haptics_effect_single(83);
+    struct drv2605_rom_data back_seq = haptics_effect_single(88);
 
     const struct input_hal_device *input = input_handle();
 
     while (1) {
-        bool curr_up_state = input_get(&input->up);
-        bool curr_down_state = input_get(&input->down);
-        bool curr_select_state = input_get(&input->select);
+        curr_up_state = input_get(&input->up);
+        curr_down_state = input_get(&input->down);
+        curr_select_state = input_get(&input->select);
+        curr_back_state = input_get(&input->back);
 
         if (curr_up_state && !last_up_state) {
             mixel_ui_nav_prev();
@@ -132,6 +148,7 @@ int layouts_menu_scroll(const char *title, const void *font, mixel_menu_item_t *
         }
         if (curr_select_state && !last_select_state) {
             haptics_play(&success_seq);
+            input_wait(&input->select, false, 1000);
 
             mixel_node_t *focused_node = mixel_ui_get_focused();
             for (size_t i = 0; i < num_items; i++) {
@@ -142,6 +159,14 @@ int layouts_menu_scroll(const char *title, const void *font, mixel_menu_item_t *
             }
             break;
         }
+        if (curr_back_state && !last_back_state) {
+            haptics_play(&back_seq);
+            input_wait(&input->back, false, 1000);
+
+            selected_action_id = -1;
+            break;
+        }
+
 
         last_up_state = curr_up_state;
         last_down_state = curr_down_state;
@@ -168,7 +193,7 @@ int layouts_menu_scroll(const char *title, const void *font, mixel_menu_item_t *
 
         mixel_anim_tick(&scroll_anim);
 
-        lcd_clear();
+        lcd_clear(0);
         mixel_render_tree(&menu_root, 0, 0);
         lcd_update();
 

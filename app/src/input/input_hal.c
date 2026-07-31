@@ -1,4 +1,5 @@
 #include "input_hal.h"
+#include "zephyr/kernel.h"
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/drivers/gpio.h>
@@ -48,4 +49,18 @@ bool input_get(const struct gpio_dt_spec *input_item) {
     }
 
     return gpio_pin_get_dt(input_item) == 1;
+}
+
+void input_wait(const struct gpio_dt_spec *input_item, bool desired, int64_t timeout) {
+    int64_t time = k_uptime_get();
+    bool curr = !desired;
+
+    while (curr != desired) {
+        k_msleep(15);
+        curr = input_get(input_item);
+
+        if (k_uptime_get() - time > timeout) {
+            return;
+        }
+    }
 }

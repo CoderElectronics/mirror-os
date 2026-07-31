@@ -178,6 +178,7 @@ static void traverse_and_build_focus(mixel_node_t *node) {
  */
 void mixel_ui_update_focus_list(mixel_node_t *root) {
     focus_count = 0;
+    focus_index = 0;
     traverse_and_build_focus(root);
 
     if (focus_count > 0) {
