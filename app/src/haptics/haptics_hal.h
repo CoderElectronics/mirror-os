@@ -1,5 +1,4 @@
-#ifndef HAPTICS_HAL_H
-#define HAPTICS_HAL_H
+#pragma once
 
 #include <zephyr/device.h>
 #include <zephyr/drivers/haptics/drv2605.h>
@@ -22,5 +21,3 @@ struct drv2605_rom_data haptics_effect_single(uint8_t num);
  * 45 - double tap
  * 24 - single tap
  */
-
-#endif

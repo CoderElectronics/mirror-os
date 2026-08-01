@@ -1,5 +1,4 @@
-#ifndef LAYOUTS_H
-#define LAYOUTS_H
+#pragma once
 
 #include "mixel.h"
 
@@ -26,6 +25,4 @@ typedef struct {
     unsigned char icon;
 } layouts_top_bar_data_t;
 
-int layouts_menu_scroll(const char *title, const void *font, layouts_menu_item_t *items, size_t num_items);
-
-#endif // MIXEL_MENU_H
+int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, layouts_menu_item_t *items, size_t num_items);

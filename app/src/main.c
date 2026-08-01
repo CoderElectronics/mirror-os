@@ -169,21 +169,21 @@ enum {
 
 // 1. Declare your items (Statically allocated to save stack/heap space)
 static layouts_menu_item_t system_settings_items[] = {
-    {.text = "Thread",     .icon = ICON_TEXT,       .action_id = SETTINGS_THREAD},
-    {.text = "Bluetooth",  .icon = ICON_PLAY,       .action_id = SETTINGS_BLUETOOTH},
-    {.text = "Battery",    .icon = ICON_DPAD,       .action_id = SETTINGS_BATTERY},
-    {.text = "Haptics",    .icon = ICON_CLICK_FINGER,       .action_id = SETTINGS_HAPTICS},
-    {.text = "Sensors",    .icon = ICON_TEXT,       .action_id = SETTINGS_SENSORS},
-    {.text = "Storage",    .icon = ICON_PLAY,       .action_id = SETTINGS_STORAGE},
-    {.text = "Time",       .icon = ICON_DPAD,       .action_id = SETTINGS_TIME},
-    {.text = "About",      .icon = ICON_CLICK_FINGER,       .action_id = SETTINGS_ABOUT},
+    {.text = "Thread",        .icon = ICON_BRANCH_HORIZONTAL,  .action_id = SETTINGS_THREAD},
+    {.text = "Bluetooth",     .icon = ICON_BLUETOOTH,          .action_id = SETTINGS_BLUETOOTH},
+    {.text = "Battery",       .icon = ICON_BATTERY_0,          .action_id = SETTINGS_BATTERY},
+    {.text = "Haptics",       .icon = ICON_VIBRATE,            .action_id = SETTINGS_HAPTICS},
+    {.text = "NFC & Sensors", .icon = ICON_WALLET,             .action_id = SETTINGS_SENSORS},
+    {.text = "Storage",       .icon = ICON_DOWNLOAD_CLOUD,     .action_id = SETTINGS_STORAGE},
+    {.text = "Time",          .icon = ICON_CLOCK,              .action_id = SETTINGS_TIME},
+    {.text = "About",         .icon = ICON_STAR,               .action_id = SETTINGS_ABOUT},
 };
 
 void system_settings() {
     LOG_INF("Started settings");
 
     int count = sizeof(system_settings_items) / sizeof(system_settings_items[0]);
-    int selection = layouts_menu_scroll("Settings", &Org_01, system_settings_items, count);
+    int selection = layouts_menu_scroll("Settings", ICON_BATTERY_CHARGE, &Org_01, system_settings_items, count);
 
     switch(selection) {
         case -1:
@@ -202,10 +202,10 @@ enum {
 
 // 1. Declare your items (Statically allocated to save stack/heap space)
 static layouts_menu_item_t my_menu_items[] = {
-    {.text = "Digital Face", .icon = ICON_TEXT,         .action_id = MENU_ACTION_DIGITAL},
-    {.text = "Analog Face",  .icon = ICON_PLAY,         .action_id = MENU_ACTION_ANALOG},
-    {.text = "Haptic Demo",  .icon = ICON_DPAD,         .action_id = MENU_ACTION_HAPTIC},
-    {.text = "Settings",     .icon = ICON_CLICK_FINGER, .action_id = MENU_ACTION_SETTINGS},
+    {.text = "Digital Face", .icon = ICON_WATCH,   .action_id = MENU_ACTION_DIGITAL},
+    {.text = "Analog Face",  .icon = ICON_ALARM,   .action_id = MENU_ACTION_ANALOG},
+    {.text = "Haptic Demo",  .icon = ICON_VIBRATE, .action_id = MENU_ACTION_HAPTIC},
+    {.text = "Settings",     .icon = ICON_WRENCH,  .action_id = MENU_ACTION_SETTINGS},
 };
 
 void mixel_layout_demo() {
@@ -214,7 +214,7 @@ void mixel_layout_demo() {
     int count = sizeof(my_menu_items) / sizeof(my_menu_items[0]);
 
     // Blocks until user selects an option
-    int selection = layouts_menu_scroll("App Menu", &Org_01, my_menu_items, count);
+    int selection = layouts_menu_scroll("App Menu", ICON_GRID_MIXED, &Org_01, my_menu_items, count);
 
     // 3. Handle the returned ID
     switch(selection) {

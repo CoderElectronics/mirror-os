@@ -1,5 +1,4 @@
-#ifndef MIXEL_H
-#define MIXEL_H
+#pragma once
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -60,5 +59,3 @@ typedef struct mixel_anim_s {
 
 void mixel_anim_start(mixel_anim_t *anim, int *target, int end_val, int duration_ms);
 void mixel_anim_tick(mixel_anim_t *head);
-
-#endif // MIXEL_H

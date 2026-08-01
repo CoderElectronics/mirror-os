@@ -79,7 +79,7 @@ void layouts_render_menu_row(mixel_node_t *node, int abs_x, int abs_y) {
  * @param num_items Number of items in the array.
  * @return int The action_id of the selected item, or -1 if canceled/errored.
  */
-int layouts_menu_scroll(const char *title, const void *font, layouts_menu_item_t *items, size_t num_items) {
+int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, layouts_menu_item_t *items, size_t num_items) {
     mixel_node_t menu_root, clip_layer, scroll_layer, top_menu_bar;
 
     mixel_node_init(&menu_root, 0, 0, DISP_WIDTH, DISP_HEIGHT, false, false, NULL);
@@ -114,7 +114,7 @@ int layouts_menu_scroll(const char *title, const void *font, layouts_menu_item_t
 
     // top menu bar
     mixel_node_init(&top_menu_bar, 0, 0, 128, 16, false, false, layouts_render_top_bar);
-    layouts_top_bar_data_t top_bar_data = {title, ICON_BATTERY_TWO};
+    layouts_top_bar_data_t top_bar_data = {title, top_bar_icon};
     top_menu_bar.user_data = &top_bar_data;
     mixel_node_add_child(&menu_root, &top_menu_bar);
 

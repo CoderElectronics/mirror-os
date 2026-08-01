@@ -1,3 +1,8 @@
 generate:
-	rm Mirror_Icons12.h || true
-	python3 font_convert.py ./glyphs Mirror_Icons12.h --font-name Mirror_Icons12 --append Mirror_Icons12_Post.h
+	rm -r Mirror_Icons12.h Mirror_Icons12_post.h Mirror_Icons12_glyphs || true
+	python3 icon_header.py tiny_pixel_icons_processed Mirror_Icons12_glyphs --header Mirror_Icons12_post.h
+	python3 font_convert.py ./Mirror_Icons12_Glyphs Mirror_Icons12.h --font-name Mirror_Icons12 --append Mirror_Icons12_post.h
+
+generate-ic:
+	rm -r Mirror_Icons12.h Mirror_Icons12_post.h Mirror_Icons12_glyphs || true
+	python3 icon_font.py ./tiny_pixel_icons_processed Mirror_Icons12.h --font-name Mirror_Icons12 --size 12

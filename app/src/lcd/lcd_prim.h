@@ -1,5 +1,4 @@
-#ifndef LCD_PRIM_H
-#define LCD_PRIM_H
+#pragma once
 
 #ifndef LCD_SIM
 #include <zephyr/device.h>
@@ -46,5 +45,3 @@ void lcd_get_font_bounds_lc(const char *str, const GFXfont *font, int x, int y, 
 extern const uint8_t LCD_PATTERN_25[8];
 extern const uint8_t LCD_PATTERN_50[8];
 extern const uint8_t LCD_PATTERN_75[8];
-
-#endif
