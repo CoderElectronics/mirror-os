@@ -10,7 +10,10 @@
 cmake_minimum_required(VERSION 3.13.1)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 
+add_compile_definitions(MIRROR_HOST=1)
+
 project(app LANGUAGES C)
+
 
 # Source headers
 target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -19,6 +22,9 @@ target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 file(GLOB_RECURSE app_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
 message(STATUS "Globbed source files: ${app_sources}")
 target_sources(app PRIVATE ${app_sources})
+
+# Tick engine FFI linking
+zephyr_linker_sources(DATA_SECTIONS src/tick_engine/tick_sections.ld)
 
 # The code below locates the git index file for this repository and adds it as a dependency for
 # the application VERSION file so that if the repo has a new commit added, even if no files in

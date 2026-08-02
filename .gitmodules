@@ -1,0 +1,3 @@
+[submodule "app/src/tick_engine/tick-headers"]
+	path = app/src/tick_engine/tick-headers
+	url = https://github.com/CoderElectronics/tick-headers

@@ -10,6 +10,8 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/haptics/drv2605.h>
 
+#include "global_config.h"
+
 #include "haptics/haptics_hal.h"
 #include "input/input_hal.h"
 #include "pmic/pmic_hal.h"
@@ -22,116 +24,16 @@
 #include "lcd/lcd_prim.h"
 #include "lcd/mixel.h"
 #include "lcd/layouts.h"
-
 #include "lcd/fonts/Org_01.h"
 #include "lcd/fonts/Mirror_Icons12.h"
+
+#include "tick_engine/tick_engine.h"
 
 #include "apps/face_analog.h"
 #include "apps/face_digital.h"
 #include "apps/demo_haptics.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
-
-/*
-void draw_huge_digit(int x, int y, int digit, int color) {
-    static const uint8_t digits[10][5] = {
-        {7, 5, 5, 5, 7}, {3, 1, 1, 1, 1}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7},
-        {5, 5, 7, 1, 1}, {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 1, 1},
-        {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}
-    };
-
-    int size = 11;
-    for (int row = 0; row < 5; row++) {
-        for (int col = 0; col < 3; col++) {
-            if (digits[digit][row] & (1 << (2 - col))) {
-                lcd_fill_rect(x + col * size, y + row * size, size, size, color);
-            }
-        }
-    }
-}
-
-void draw_face_chunky_digital(int h, int m) {
-    lcd_fill_rect(0, 0, 128, 64, 1);
-    lcd_fill_rect(0, 64, 128, 64, 0);
-
-    int display_h = h % 12;
-    if (display_h == 0) display_h = 12;
-
-    int h_tens = display_h / 10;
-    int h_ones = display_h % 10;
-    int m_tens = m / 10;
-    int m_ones = m % 10;
-
-    if (h_tens > 0) {
-        draw_huge_digit(24, 5, h_tens, 0);
-    }
-    draw_huge_digit(71, 5, h_ones, 0);
-    draw_huge_digit(24, 68, m_tens, 1);
-    draw_huge_digit(71, 68, m_ones, 1);
-
-    if (h >= 12) {
-        lcd_fill_rect(112, 10, 8, 8, 0);
-    } else {
-        lcd_draw_rect(112, 10, 8, 8, 0);
-    }
-
-    lcd_fill_rect(34, 58, 60, 13, 1);
-    lcd_draw_rect(34, 58, 60, 13, 0);
-
-    lcd_draw_font_lc(46, 62, "OCT 14", &Org_01, 0, 1);
-}*/
-
-/*
-void haptics_demo(void) {
-    // 2. Initialize the Hardware Buttons
-    if (!gpio_is_ready_dt(&btn_up) || !gpio_is_ready_dt(&btn_down) || !gpio_is_ready_dt(&btn_select)) {
-        return; // Handle error: buttons not ready in device tree
-    }
-    gpio_pin_configure_dt(&btn_up, GPIO_INPUT);
-    gpio_pin_configure_dt(&btn_down, GPIO_INPUT);
-    gpio_pin_configure_dt(&btn_select, GPIO_INPUT);
-
-    bool last_up_state = false;
-    bool last_down_state = false;
-    bool last_select_state = false;
-    bool changed = true;
-    int effect_num = 0;
-
-    while (1) {
-        bool curr_up_state = gpio_pin_get_dt(&btn_up) == 1;
-        bool curr_down_state = gpio_pin_get_dt(&btn_down) == 1;
-        bool curr_select_state = gpio_pin_get_dt(&btn_select) == 1;
-
-        if (curr_up_state && !last_up_state && effect_num < 124 ) {
-            effect_num++;
-            changed = true;
-        }
-        if (curr_down_state && !last_down_state && effect_num > 0) {
-            effect_num--;
-            changed = true;
-        }
-        if (curr_select_state && !last_select_state) {
-            struct drv2605_rom_data cur_effect = haptics_effect_single(effect_num);
-            haptics_play(&cur_effect);
-            k_msleep(250);
-        }
-
-        if (changed) {
-            char str[34];
-            snprintf(str, sizeof(str), "%d", effect_num);
-
-            lcd_clear();
-            lcd_draw_font_lc(10, 10, "Effect #", &Org_01, 1, 2);
-            lcd_draw_font_lc(10, 25, str, &Org_01, 1, 7);
-            lcd_update();
-            changed = false;
-
-            k_msleep(250);
-        }
-
-        k_msleep(33);
-    }
-}*/
 
 void watch_simulated_loop(void (*face_ptr)(int, int, int, bool)) {
     int artificial_h = 10;
@@ -153,6 +55,11 @@ void watch_simulated_loop(void (*face_ptr)(int, int, int, bool)) {
 
         k_msleep(60000);
     }
+}
+
+void test_tick(void) {
+    printk("test_tick: launching tick engine\n");
+    tick_launch("/storage/face/log.bin");
 }
 
 // Define action IDs for handling the result
@@ -189,7 +96,6 @@ void system_settings() {
         case -1:
             break;
     }
-
 }
 
 // Define action IDs for handling the result
@@ -197,15 +103,17 @@ enum {
     MENU_ACTION_DIGITAL = 1,
     MENU_ACTION_ANALOG,
     MENU_ACTION_HAPTIC,
+    MENU_ACTION_TEST_TICK,
     MENU_ACTION_SETTINGS
 };
 
 // 1. Declare your items (Statically allocated to save stack/heap space)
 static layouts_menu_item_t my_menu_items[] = {
-    {.text = "Digital Face", .icon = ICON_WATCH,   .action_id = MENU_ACTION_DIGITAL},
-    {.text = "Analog Face",  .icon = ICON_ALARM,   .action_id = MENU_ACTION_ANALOG},
-    {.text = "Haptic Demo",  .icon = ICON_VIBRATE, .action_id = MENU_ACTION_HAPTIC},
-    {.text = "Settings",     .icon = ICON_WRENCH,  .action_id = MENU_ACTION_SETTINGS},
+    {.text = "Digital Face", .icon = ICON_WATCH,     .action_id = MENU_ACTION_DIGITAL},
+    {.text = "Analog Face",  .icon = ICON_ALARM,     .action_id = MENU_ACTION_ANALOG},
+    {.text = "Haptic Demo",  .icon = ICON_VIBRATE,   .action_id = MENU_ACTION_HAPTIC},
+    {.text = "Tick Engine",  .icon = ICON_LIGHTNING, .action_id = MENU_ACTION_TEST_TICK},
+    {.text = "Settings",     .icon = ICON_WRENCH,    .action_id = MENU_ACTION_SETTINGS},
 };
 
 void mixel_layout_demo() {
@@ -226,6 +134,9 @@ void mixel_layout_demo() {
             break;
         case MENU_ACTION_HAPTIC:
             demo_haptics();
+            break;
+        case MENU_ACTION_TEST_TICK:
+            test_tick();
             break;
         case MENU_ACTION_SETTINGS:
             system_settings();
