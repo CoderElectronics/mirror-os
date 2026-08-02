@@ -14,7 +14,6 @@ add_compile_definitions(MIRROR_HOST=1)
 
 project(app LANGUAGES C)
 
-
 # Source headers
 target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 

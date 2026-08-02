@@ -49,7 +49,36 @@ bool tick_registry_invoke(uvm32_state_t *vmst, uvm32_evt_t *evt) {
     return true;
 }
 
-bool uvm32_load_from_lfs(uvm32_state_t *vmst, const char *filepath) {
+bool tick_load_metadata(const char *filepath, bin_header_t *out_metadata) {
+    if (filepath == NULL || out_metadata == NULL) {
+        return false;
+    }
+
+    struct fs_file_t file;
+    fs_file_t_init(&file);
+
+    if (fs_open(&file, filepath, FS_O_READ) != 0) {
+        return false;
+    }
+
+    ssize_t bytes_read = fs_read(&file, out_metadata, sizeof(bin_header_t));
+    fs_close(&file);
+
+    if (bytes_read != sizeof(bin_header_t)) {
+        return false;
+    }
+
+    if (out_metadata->magic != 0x324D5655) {
+        return false;
+    }
+
+    out_metadata->name[15] = '\0';
+    out_metadata->author[15] = '\0';
+
+    return true;
+}
+
+bool tick_load_binary(uvm32_state_t *vmst, const char *filepath) {
     struct fs_file_t file;
     struct fs_dirent dirent;
 
@@ -57,7 +86,13 @@ bool uvm32_load_from_lfs(uvm32_state_t *vmst, const char *filepath) {
         return false;
     }
 
-    if (dirent.size > UVM32_MEMORY_SIZE) {
+    if (dirent.size <= sizeof(bin_header_t)) {
+        return false;
+    }
+
+    size_t payload_size = dirent.size - sizeof(bin_header_t);
+
+    if (payload_size > UVM32_MEMORY_SIZE) {
         return false;
     }
 
@@ -66,11 +101,22 @@ bool uvm32_load_from_lfs(uvm32_state_t *vmst, const char *filepath) {
         return false;
     }
 
+    bin_header_t header;
+    if (fs_read(&file, &header, sizeof(bin_header_t)) != sizeof(bin_header_t)) {
+        fs_close(&file);
+        return false;
+    }
+
+    if (header.magic != 0x324D5655) {
+        fs_close(&file);
+        return false;
+    }
+
     ssize_t bytes_read = 0;
     ssize_t total_read = 0;
 
-    while (total_read < dirent.size) {
-        bytes_read = fs_read(&file, &vmst->_memory[total_read], dirent.size - total_read);
+    while (total_read < payload_size) {
+        bytes_read = fs_read(&file, &vmst->_memory[total_read], payload_size - total_read);
 
         if (bytes_read <= 0) {
             fs_close(&file);
@@ -88,14 +134,17 @@ bool uvm32_load_from_lfs(uvm32_state_t *vmst, const char *filepath) {
     return true;
 }
 
-int tick_launch(char *path) {
+int tick_launch(const char *path) {
     uvm32_evt_t evt;
     bool isrunning = true;
 
     tick_registry_init();
     uvm32_init(&vmst);
 
-    if (!uvm32_load_from_lfs(&vmst, path)) return 1;
+    if (!tick_load_binary(&vmst, path)) {
+        LOG_INF("tick_load_binary failed\n");
+        return false;
+    }
 
     while(isrunning) {
         uvm32_run(&vmst, &evt, 100);
@@ -131,8 +180,6 @@ int tick_launch(char *path) {
                 break;
         }
     }
-
-    printk("exit VM\n");
 
     return 0;
 }

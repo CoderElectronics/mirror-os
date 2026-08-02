@@ -34,6 +34,13 @@ void layouts_render_icon(mixel_node_t *node, int abs_x, int abs_y) {
     lcd_draw_char_lc(abs_x, abs_y, label, &Mirror_Icons12, 0, 1);
 }
 
+void layouts_render_bitmap(mixel_node_t *node, int abs_x, int abs_y) {
+    if (!node || !node->user_data) return;
+
+    uint8_t *custom_icon = *(uint8_t **)node->user_data;
+    lcd_draw_bitmap(abs_x, abs_y, custom_icon, 12, 12, 0);
+}
+
 void layouts_render_label(mixel_node_t *node, int abs_x, int abs_y) {
     if (!node || !node->user_data) return;
 
@@ -101,8 +108,13 @@ int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, 
         mixel_node_init(&item->container_node, 4, 4 + (i * ROW_HEIGHT), 120, 26, false, true, layouts_render_menu_row);
         item->container_node.user_data = (void *)1;
 
-        mixel_node_init(&item->icon_node, 7, 7, 12, 12, false, false, layouts_render_icon);
-        item->icon_node.user_data = &item->icon;
+        if (item->has_bitmap) {
+            mixel_node_init(&item->icon_node, 7, 7, 12, 12, false, false, layouts_render_bitmap);
+            item->icon_node.user_data = &item->bitmap;
+        } else {
+            mixel_node_init(&item->icon_node, 7, 7, 12, 12, false, false, layouts_render_icon);
+            item->icon_node.user_data = &item->icon;
+        }
 
         mixel_node_init(&item->label_node, 25, 11, 90, 16, false, false, layouts_render_label);
         item->label_node.user_data = &item->label_data;

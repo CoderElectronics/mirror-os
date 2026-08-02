@@ -568,3 +568,32 @@ void lcd_get_font_bounds_lc(const char *str, const GFXfont *font, int x, int y, 
 
     lcd_get_font_bounds(str, font, x, y - (font->glyph[ref_char - font->first].yOffset * size), size, x1, y1, w, h);
 }
+
+/**
+ * Draws a standalone 1-bit bitmap mask (e.g. from an app header)
+ *
+ * @param x The x-coordinate of the top-left corner
+ * @param y The y-coordinate of the top-left corner
+ * @param bitmap Pointer to the 1-bit contiguous array
+ * @param w The width of the bitmap
+ * @param h The height of the bitmap
+ * @param color The color to draw the active pixels
+ */
+void lcd_draw_bitmap(int x, int y, const uint8_t *bitmap, uint8_t w, uint8_t h, int color) {
+    uint8_t bits = 0, bit = 0;
+    uint16_t bo = 0;
+
+    for (uint8_t yy = 0; yy < h; yy++) {
+        for (uint8_t xx = 0; xx < w; xx++) {
+            if (!(bit++ & 7)) {
+                bits = bitmap[bo++];
+            }
+
+            if (bits & 0x80) {
+                lcd_set_pixel(x + xx, y + yy, color);
+            }
+
+            bits <<= 1;
+        }
+    }
+}

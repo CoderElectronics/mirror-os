@@ -41,6 +41,7 @@ void lcd_draw_font(int x, int y, const char *str, const GFXfont *font, int color
 void lcd_draw_font_lc(int x, int y, const char *str, const GFXfont *font, int color, uint8_t size);
 void lcd_get_font_bounds(const char *str, const GFXfont *font, int x, int y, uint8_t size, int *x1, int *y1, int *w, int *h);
 void lcd_get_font_bounds_lc(const char *str, const GFXfont *font, int x, int y, uint8_t size, int *x1, int *y1, int *w, int *h);
+void lcd_draw_bitmap(int x, int y, const uint8_t *bitmap, uint8_t w, uint8_t h, int color);
 
 extern const uint8_t LCD_PATTERN_25[8];
 extern const uint8_t LCD_PATTERN_50[8];

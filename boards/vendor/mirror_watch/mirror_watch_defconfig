@@ -29,7 +29,6 @@ CONFIG_FILE_SYSTEM_LITTLEFS=y
 
 # Main thread needs headroom for the littlefs mount/format path;
 # the default 1024 has been observed to overflow during first-boot format.
-# 4096 needed for C++ with exceptions (Focus framework).
 CONFIG_MAIN_STACK_SIZE=4096
 
 # Enable Memory LCD subsystem and PPI for ECOM inversion generation in sleep

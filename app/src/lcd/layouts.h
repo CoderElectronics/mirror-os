@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mixel.h"
+#include <stdbool.h>
 
 typedef struct {
     const char *text;
@@ -11,8 +12,13 @@ typedef struct {
 
 typedef struct {
     const char *text;
-    unsigned char icon;
     int action_id;
+    bool has_bitmap;
+
+    union {
+        unsigned char icon;
+        uint8_t *bitmap; // A 4-byte pointer, NOT an 18-byte array
+    };
 
     mixel_node_t container_node;
     mixel_node_t icon_node;

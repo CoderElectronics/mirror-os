@@ -29,40 +29,78 @@
 
 #include "tick_engine/tick_engine.h"
 
-#include "apps/face_analog.h"
-#include "apps/face_digital.h"
 #include "apps/demo_haptics.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
-void watch_simulated_loop(void (*face_ptr)(int, int, int, bool)) {
-    int artificial_h = 10;
-    int artificial_m = 9;
+void face_selection_menu(void) {
+    struct fs_dir_t dir;
+    struct fs_dirent entry;
+    fs_dir_t_init(&dir);
 
-    while (1) {
-        lcd_clear(1);
-        face_ptr(artificial_h, artificial_m, 0, false);
-        lcd_update();
+    if (fs_opendir(&dir, "/storage/face") != 0) {
+        return;
+    }
 
-        // Timekeeping simulation
-        artificial_m++;
+    layouts_menu_item_t *items = NULL;
+    char **paths = NULL;
+    int count = 0;
 
-        if (artificial_m >= 60) {
-            artificial_m = 0;
-            artificial_h++;
-            if (artificial_h >= 24) artificial_h = 0;
+    while (fs_readdir(&dir, &entry) == 0 && entry.name[0] != '\0') {
+        char *ext = strrchr(entry.name, '.');
+
+        if (entry.type != FS_DIR_ENTRY_FILE || !ext || strcmp(ext, ".mbin") != 0) {
+            continue;
         }
 
-        k_msleep(60000);
+        char filepath[64];
+        snprintf(filepath, sizeof(filepath), "/storage/face/%s", entry.name);
+
+        bin_header_t meta;
+        if (tick_load_metadata(filepath, &meta)) {
+            items = realloc(items, (count + 1) * sizeof(layouts_menu_item_t));
+            paths = realloc(paths, (count + 1) * sizeof(char *));
+
+            paths[count] = malloc(strlen(filepath) + 1);
+            strcpy(paths[count], filepath);
+
+            char *name_str = malloc(strlen(meta.name) + 1);
+            strcpy(name_str, meta.name);
+
+            uint8_t *icon_bmp = malloc(18);
+            memcpy(icon_bmp, meta.icon, 18);
+
+            items[count].text = name_str;
+
+            items[count].has_bitmap = true;
+            items[count].bitmap = icon_bmp;
+
+            items[count].action_id = count;
+
+            count++;
+        }
     }
+    fs_closedir(&dir);
+
+    if (count > 0) {
+        int selection = layouts_menu_scroll("Faces", ICON_LIGHTNING, &Org_01, items, count);
+
+        if (selection >= 0) {
+            tick_launch(paths[selection]);
+        }
+    }
+
+    // Free all dynamically allocated memory
+    for (int i = 0; i < count; i++) {
+        free((void *)items[i].text);
+        free((void *)items[i].bitmap);
+        free(paths[i]);
+    }
+
+    free(items);
+    free(paths);
 }
 
-void test_tick(void) {
-    printk("test_tick: launching tick engine\n");
-    tick_launch("/storage/face/log.bin");
-}
-
-// Define action IDs for handling the result
 enum {
     SETTINGS_THREAD = 1,
     SETTINGS_BLUETOOTH,
@@ -74,7 +112,6 @@ enum {
     SETTINGS_ABOUT
 };
 
-// 1. Declare your items (Statically allocated to save stack/heap space)
 static layouts_menu_item_t system_settings_items[] = {
     {.text = "Thread",        .icon = ICON_BRANCH_HORIZONTAL,  .action_id = SETTINGS_THREAD},
     {.text = "Bluetooth",     .icon = ICON_BLUETOOTH,          .action_id = SETTINGS_BLUETOOTH},
@@ -90,7 +127,7 @@ void system_settings() {
     LOG_INF("Started settings");
 
     int count = sizeof(system_settings_items) / sizeof(system_settings_items[0]);
-    int selection = layouts_menu_scroll("Settings", ICON_BATTERY_CHARGE, &Org_01, system_settings_items, count);
+    int selection = layouts_menu_scroll("Settings", ICON_WRENCH, &Org_01, system_settings_items, count);
 
     switch(selection) {
         case -1:
@@ -100,19 +137,15 @@ void system_settings() {
 
 // Define action IDs for handling the result
 enum {
-    MENU_ACTION_DIGITAL = 1,
-    MENU_ACTION_ANALOG,
-    MENU_ACTION_HAPTIC,
-    MENU_ACTION_TEST_TICK,
+    MENU_ACTION_HAPTIC = 1,
+    MENU_ACTION_FACES,
     MENU_ACTION_SETTINGS
 };
 
 // 1. Declare your items (Statically allocated to save stack/heap space)
 static layouts_menu_item_t my_menu_items[] = {
-    {.text = "Digital Face", .icon = ICON_WATCH,     .action_id = MENU_ACTION_DIGITAL},
-    {.text = "Analog Face",  .icon = ICON_ALARM,     .action_id = MENU_ACTION_ANALOG},
     {.text = "Haptic Demo",  .icon = ICON_VIBRATE,   .action_id = MENU_ACTION_HAPTIC},
-    {.text = "Tick Engine",  .icon = ICON_LIGHTNING, .action_id = MENU_ACTION_TEST_TICK},
+    {.text = "Faces",        .icon = ICON_LIGHTNING, .action_id = MENU_ACTION_FACES},
     {.text = "Settings",     .icon = ICON_WRENCH,    .action_id = MENU_ACTION_SETTINGS},
 };
 
@@ -122,21 +155,15 @@ void mixel_layout_demo() {
     int count = sizeof(my_menu_items) / sizeof(my_menu_items[0]);
 
     // Blocks until user selects an option
-    int selection = layouts_menu_scroll("App Menu", ICON_GRID_MIXED, &Org_01, my_menu_items, count);
+    int selection = layouts_menu_scroll("App Menu", ICON_HOME, &Org_01, my_menu_items, count);
 
     // 3. Handle the returned ID
     switch(selection) {
-        case MENU_ACTION_DIGITAL:
-            watch_simulated_loop(&face_digital);
-            break;
-        case MENU_ACTION_ANALOG:
-            watch_simulated_loop(&face_analog);
-            break;
         case MENU_ACTION_HAPTIC:
             demo_haptics();
             break;
-        case MENU_ACTION_TEST_TICK:
-            test_tick();
+        case MENU_ACTION_FACES:
+            face_selection_menu();
             break;
         case MENU_ACTION_SETTINGS:
             system_settings();
@@ -145,92 +172,6 @@ void mixel_layout_demo() {
             break;
     }
 
-}
-
-#define MAX_PATH_LEN 128
-void storage_demo(void) {
-    int index = 0;
-    const char *mnt_point_name = NULL;
-    int rc;
-
-    printk("Scanning available mount points...\n");
-
-    /* Loop through all active mounts until fs_readmount returns no more items */
-    while (fs_readmount(&index, &mnt_point_name) == 0 && mnt_point_name != NULL) {
-        char file_path[MAX_PATH_LEN];
-        struct fs_file_t file;
-
-        printk("Found mount point: %s\n", mnt_point_name);
-
-        /* Safeguard against buffer overflows while constructing the path */
-        rc = snprintf(file_path, sizeof(file_path), "%s/test.txt", mnt_point_name);
-        if (rc < 0 || rc >= sizeof(file_path)) {
-            printk("Error: Path length too long for %s\n", mnt_point_name);
-            continue;
-        }
-
-        /* Initialize file system file structure object */
-        fs_file_t_init(&file);
-
-        /* Create the file if it does not exist, and open it for writing */
-        rc = fs_open(&file, file_path, FS_O_CREATE | FS_O_WRITE);
-        if (rc < 0) {
-            printk("Failed to create file %s (Error: %d)\n", file_path, rc);
-            continue;
-        }
-
-        /* Write text to the file */
-        const char *text = "Hello from Zephyr RTOS!";
-        rc = fs_write(&file, text, strlen(text));
-        if (rc < 0) {
-            printk("Failed to write to file %s (Error: %d)\n", file_path, rc);
-        } else {
-            printk("Successfully created and wrote to: %s\n", file_path);
-        }
-
-        /* Always close the file handle to flush data and release resources */
-        fs_close(&file);
-    }
-
-    printk("Finished iterating mounts.\n");
-}
-
-void storage_list_files(void)
-{
-	struct fs_dir_t dirp;
-	static struct fs_dirent entry;
-	int rc;
-
-	fs_dir_t_init(&dirp);
-
-	rc = fs_opendir(&dirp, "/storage");
-	if (rc < 0) {
-		printk("storage: failed to open /storage (%d)\n", rc);
-		return;
-	}
-
-	printk("Files in /storage:\n");
-
-	for (;;) {
-		rc = fs_readdir(&dirp, &entry);
-		if (rc < 0) {
-			printk("storage: fs_readdir failed (%d)\n", rc);
-			break;
-		}
-
-		/* entry.name[0] == 0 marks end-of-directory */
-		if (entry.name[0] == 0) {
-			break;
-		}
-
-		if (entry.type == FS_DIR_ENTRY_DIR) {
-			printk("  [DIR ] %s\n", entry.name);
-		} else {
-			printk("  [FILE] %-32s %zu bytes\n", entry.name, (size_t)entry.size);
-		}
-	}
-
-	fs_closedir(&dirp);
 }
 
 /*
@@ -306,12 +247,6 @@ int main(void) {
     }
 
     k_msleep(100);
-
-    //mixel_scrolling_demo();
-    //storage_demo();
-    //setup_usb_storage();
-    //haptics_demo();
-    storage_list_files();
 
     for (;;) {
         mixel_layout_demo();

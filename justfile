@@ -56,8 +56,8 @@ flash-usb:
 
 fs_dir := "storage"
 fs_build_dir := "build/storage"
-fs_partition_addr := "0x0007C000"
-fs_partition_size := "16384"
+fs_partition_addr := "0x00078000"
+fs_partition_size := "32768"
 fs_block_size := "4096"
 fs_page_size := "16"
 

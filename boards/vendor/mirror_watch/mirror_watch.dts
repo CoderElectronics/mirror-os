@@ -233,16 +233,16 @@
 			reg = <0x00000000 0x0000C000>;
 		};
 
-		// app slot 448KB
+		// app slot 432KB (shrunk by 16KB)
 		slot0_partition: partition@c000 {
 			label = "image-0";
-			reg = <0x0000C000 0x00070000>;
+			reg = <0x0000C000 0x0006C000>;
 		};
 
-		// small lfs 16KB
-		storage_partition: partition@7c000 {
+		// lfs 32KB (increased by 16KB)
+		storage_partition: partition@78000 {
 			label = "storage";
-			reg = <0x0007C000 0x00004000>;
+			reg = <0x00078000 0x00008000>;
 		};
 	};
 };
@@ -251,6 +251,11 @@
 zephyr_udc0: &usbd {
 	compatible = "nordic,nrf-usbd";
 	status = "okay";
+};
+
+// enable DCDC mode for reg to save power
+&reg1 {
+	regulator-initial-mode = <NRF5X_REG_MODE_DCDC>;
 };
 
 // macronix internal flash
