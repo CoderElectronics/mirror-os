@@ -9,13 +9,14 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/haptics/drv2605.h>
+#include <zephyr/drivers/rtc.h>
 
 #include "global_config.h"
 
 #include "haptics/haptics_hal.h"
 #include "input/input_hal.h"
 #include "pmic/pmic_hal.h"
-#include "rtc/rtc_hal.h"
+#include "ext_rtc/ext_rtc_hal.h"
 #include "sensing/baro_hal.h"
 #include "sensing/imu_hal.h"
 #include "usb/usbmode.h"
@@ -27,152 +28,9 @@
 #include "lcd/fonts/Org_01.h"
 #include "lcd/fonts/Mirror_Icons12.h"
 
-#include "tick_engine/tick_engine.h"
-
-#include "apps/demo_haptics.h"
+#include "home_menu.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
-
-void face_selection_menu(void) {
-    struct fs_dir_t dir;
-    struct fs_dirent entry;
-    fs_dir_t_init(&dir);
-
-    if (fs_opendir(&dir, "/storage/face") != 0) {
-        return;
-    }
-
-    layouts_menu_item_t *items = NULL;
-    char **paths = NULL;
-    int count = 0;
-
-    while (fs_readdir(&dir, &entry) == 0 && entry.name[0] != '\0') {
-        char *ext = strrchr(entry.name, '.');
-
-        if (entry.type != FS_DIR_ENTRY_FILE || !ext || strcmp(ext, ".mbin") != 0) {
-            continue;
-        }
-
-        char filepath[64];
-        snprintf(filepath, sizeof(filepath), "/storage/face/%s", entry.name);
-
-        bin_header_t meta;
-        if (tick_load_metadata(filepath, &meta)) {
-            items = realloc(items, (count + 1) * sizeof(layouts_menu_item_t));
-            paths = realloc(paths, (count + 1) * sizeof(char *));
-
-            paths[count] = malloc(strlen(filepath) + 1);
-            strcpy(paths[count], filepath);
-
-            char *name_str = malloc(strlen(meta.name) + 1);
-            strcpy(name_str, meta.name);
-
-            uint8_t *icon_bmp = malloc(18);
-            memcpy(icon_bmp, meta.icon, 18);
-
-            items[count].text = name_str;
-
-            items[count].has_bitmap = true;
-            items[count].bitmap = icon_bmp;
-
-            items[count].action_id = count;
-
-            count++;
-        }
-    }
-    fs_closedir(&dir);
-
-    if (count > 0) {
-        int selection = layouts_menu_scroll("Faces", ICON_LIGHTNING, &Org_01, items, count);
-
-        if (selection >= 0) {
-            tick_launch(paths[selection]);
-        }
-    }
-
-    // Free all dynamically allocated memory
-    for (int i = 0; i < count; i++) {
-        free((void *)items[i].text);
-        free((void *)items[i].bitmap);
-        free(paths[i]);
-    }
-
-    free(items);
-    free(paths);
-}
-
-enum {
-    SETTINGS_THREAD = 1,
-    SETTINGS_BLUETOOTH,
-    SETTINGS_BATTERY,
-    SETTINGS_HAPTICS,
-    SETTINGS_SENSORS,
-    SETTINGS_STORAGE,
-    SETTINGS_TIME,
-    SETTINGS_ABOUT
-};
-
-static layouts_menu_item_t system_settings_items[] = {
-    {.text = "Thread",        .icon = ICON_BRANCH_HORIZONTAL,  .action_id = SETTINGS_THREAD},
-    {.text = "Bluetooth",     .icon = ICON_BLUETOOTH,          .action_id = SETTINGS_BLUETOOTH},
-    {.text = "Battery",       .icon = ICON_BATTERY_0,          .action_id = SETTINGS_BATTERY},
-    {.text = "Haptics",       .icon = ICON_VIBRATE,            .action_id = SETTINGS_HAPTICS},
-    {.text = "NFC & Sensors", .icon = ICON_WALLET,             .action_id = SETTINGS_SENSORS},
-    {.text = "Storage",       .icon = ICON_DOWNLOAD_CLOUD,     .action_id = SETTINGS_STORAGE},
-    {.text = "Time",          .icon = ICON_CLOCK,              .action_id = SETTINGS_TIME},
-    {.text = "About",         .icon = ICON_STAR,               .action_id = SETTINGS_ABOUT},
-};
-
-void system_settings() {
-    LOG_INF("Started settings");
-
-    int count = sizeof(system_settings_items) / sizeof(system_settings_items[0]);
-    int selection = layouts_menu_scroll("Settings", ICON_WRENCH, &Org_01, system_settings_items, count);
-
-    switch(selection) {
-        case -1:
-            break;
-    }
-}
-
-// Define action IDs for handling the result
-enum {
-    MENU_ACTION_HAPTIC = 1,
-    MENU_ACTION_FACES,
-    MENU_ACTION_SETTINGS
-};
-
-// 1. Declare your items (Statically allocated to save stack/heap space)
-static layouts_menu_item_t my_menu_items[] = {
-    {.text = "Haptic Demo",  .icon = ICON_VIBRATE,   .action_id = MENU_ACTION_HAPTIC},
-    {.text = "Faces",        .icon = ICON_LIGHTNING, .action_id = MENU_ACTION_FACES},
-    {.text = "Settings",     .icon = ICON_WRENCH,    .action_id = MENU_ACTION_SETTINGS},
-};
-
-void mixel_layout_demo() {
-    LOG_INF("Started layout demo");
-
-    int count = sizeof(my_menu_items) / sizeof(my_menu_items[0]);
-
-    // Blocks until user selects an option
-    int selection = layouts_menu_scroll("App Menu", ICON_HOME, &Org_01, my_menu_items, count);
-
-    // 3. Handle the returned ID
-    switch(selection) {
-        case MENU_ACTION_HAPTIC:
-            demo_haptics();
-            break;
-        case MENU_ACTION_FACES:
-            face_selection_menu();
-            break;
-        case MENU_ACTION_SETTINGS:
-            system_settings();
-            break;
-        case -1:
-            break;
-    }
-
-}
 
 /*
 USBD_DEVICE_DEFINE(sample_usbd,
@@ -226,32 +84,65 @@ USBD_DESC_PRODUCT_DEFINE(sample_product, "nRF52833 Storage");
     return 0;
 }*/
 
+void my_minute_interrupt_callback(const struct device *dev, void *user_data)
+{
+    struct rtc_time time;
+    int ret;
+
+    /* Fetch the current time from the RV-3028-C7 */
+    ret = rtc_get_time(dev, &time);
+
+    if (ret == 0) {
+        /*
+         * In Zephyr's rtc_time struct:
+         * - tm_year is years since 1900
+         * - tm_mon is months since January (0-11)
+         */
+        LOG_INF("RTC Time: %04d-%02d-%02d %02d:%02d:%02d",
+                time.tm_year + 1900,
+                time.tm_mon + 1,
+                time.tm_mday,
+                time.tm_hour,
+                time.tm_min,
+                time.tm_sec);
+    } else {
+        LOG_ERR("Failed to read RTC time inside callback (err %d)", ret);
+    }
+}
+
+void configure_rtc_alarm(void) {
+    const struct device *rtc_dev = ext_rtc_handle();
+
+    rtc_update_set_callback(rtc_dev, my_minute_interrupt_callback, NULL);
+    LOG_INF("1-minute RTC callback registered successfully.");
+}
 
 int main(void) {
     const struct device *display_handle = lcd_init();
     if (!display_handle) {
-        LOG_ERR("Failed to initialize HAL.");
+        LOG_ERR("disp init err");
         return -1;
     }
 
     const struct device *haptics_handle = haptics_init();
     if (!haptics_handle) {
-        LOG_ERR("Failed to get haptics handle.");
+        LOG_ERR("haptics init err");
         return -1;
     }
 
     const struct input_hal_device *input_handle = input_init();
     if (!input_handle) {
-        LOG_ERR("Failed to get input handle.");
+        LOG_ERR("input init err");
         return -1;
     }
 
-    k_msleep(100);
-
-    for (;;) {
-        mixel_layout_demo();
+    const struct device *ext_rtc_handle = ext_rtc_init();
+    if (!ext_rtc_handle) {
+        LOG_ERR("ext rtc init err");
+        return -1;
     }
 
-    k_msleep(100000);
+    home_menu();
+
     return 0;
 }

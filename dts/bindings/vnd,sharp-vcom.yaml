@@ -1,0 +1,17 @@
+description: Custom nRF GPIOTE/PPI VCOM signal generator
+compatible: "vnd,sharp-vcom"
+
+include: base.yaml
+
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+    description: The GPIO pin connected to the EXTCOM pin of the display.
+
+  vcom-frequency:
+    type: int
+    required: true
+    description: |
+      The desired VCOM square wave frequency in Hz.
+      Note: A 1Hz wave requires the pin to toggle twice per second (2Hz).

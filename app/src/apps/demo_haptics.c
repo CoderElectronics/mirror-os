@@ -5,7 +5,7 @@
 #include <lcd/lcd_prim.h>
 #include <lcd/fonts/Org_01.h>
 
-void demo_haptics(void) {
+int demo_haptics(void) {
     const struct input_hal_device *input = input_handle();
 
     bool curr_up_state, curr_down_state, curr_select_state, curr_back_state;
@@ -34,7 +34,7 @@ void demo_haptics(void) {
         }
         if (curr_back_state && !last_back_state) {
             input_wait(&input->back, false, 1000);
-            return;
+            return 0;
         }
 
         if (changed) {
@@ -52,4 +52,6 @@ void demo_haptics(void) {
 
         k_msleep(33);
     }
+
+    return 0;
 }

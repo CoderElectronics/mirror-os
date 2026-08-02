@@ -1,3 +1,3 @@
 #pragma once
 
-void demo_haptics(void);
+int demo_haptics(void);

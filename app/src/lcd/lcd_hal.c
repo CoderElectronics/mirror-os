@@ -1,4 +1,5 @@
 #include "lcd_hal.h"
+#include "lcd_vcom.h"
 
 #include <sys/_intsup.h>
 #include <zephyr/drivers/display.h>
@@ -13,6 +14,11 @@ static const struct device *display_dev = NULL;
 
 /* setup the LCD device handle */
 const struct device *lcd_init(void) {
+    if (!lcd_vcom_init()) {
+        LOG_ERR("LCD VCOM failed");
+        return NULL;
+    }
+
     display_dev = DEVICE_DT_GET(DT_NODELABEL(ls0xx_disp));
 
     if (!display_dev) {

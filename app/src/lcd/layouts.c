@@ -138,8 +138,8 @@ int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, 
     mixel_anim_t scroll_anim = {0};
     int selected_action_id = -1;
 
-    struct drv2605_rom_data click_seq = haptics_effect_single(24);
-    struct drv2605_rom_data success_seq = haptics_effect_single(83);
+    struct drv2605_rom_data click_seq = haptics_effect_single(9);
+    struct drv2605_rom_data success_seq = haptics_effect_single(24);
     struct drv2605_rom_data back_seq = haptics_effect_single(88);
 
     const struct input_hal_device *input = input_handle();
@@ -165,7 +165,11 @@ int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, 
             mixel_node_t *focused_node = mixel_ui_get_focused();
             for (size_t i = 0; i < num_items; i++) {
                 if (focused_node == &items[i].container_node) {
-                    selected_action_id = items[i].action_id;
+                    if (items[i].has_action_ptr) {
+                        selected_action_id = items[i].action_ptr();
+                    } else {
+                        selected_action_id = items[i].action_id;
+                    }
                     break;
                 }
             }

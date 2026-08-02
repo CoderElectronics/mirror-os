@@ -27,13 +27,6 @@
 
 	chosen {
 		zephyr,display = &ls0xx_disp;
-
-		zephyr,console = &uart0;
-		zephyr,shell-uart = &uart0;
-		zephyr,uart-mcumgr = &uart0;
-		zephyr,bt-mon-uart = &uart0;
-		zephyr,bt-c2h-uart = &uart0;
-
 		zephyr,sram = &sram0;
 		zephyr,flash = &flash0;
 		zephyr,code-partition = &slot0_partition;
@@ -95,6 +88,15 @@
 		};
 	};
 
+	vcom_node: vcom_node {
+		compatible = "vnd,sharp-vcom";
+
+		gpios = <&gpio0 27 GPIO_ACTIVE_HIGH>;
+
+		/* modify to change contrast/responsiveness */
+		vcom-frequency = <30>;
+	};
+
 	aliases {
         watchdog0 = &wdt0;
 
@@ -106,6 +108,9 @@
 
         // hold button 4 to enter mcuboot bootloader (TODO: test)
 		mcuboot-button0 = &btn4;
+
+		// use vcom node for LS00X extcom
+		extcom = &vcom_node;
 	};
 };
 
@@ -118,6 +123,10 @@
 };
 
 &gpiote {
+	status = "okay";
+};
+
+&rtc2 {
 	status = "okay";
 };
 
@@ -134,16 +143,6 @@
 
 &gpio1 {
 	status = "okay";
-};
-
-// TODO: check on this later to fix power consumption, reduces by 0.7mA avg.
-&uart0 {
-	compatible = "nordic,nrf-uarte";
-	status = "okay";
-	current-speed = <115200>;
-	pinctrl-0 = <&uart0_default>;
-	pinctrl-1 = <&uart0_sleep>;
-	pinctrl-names = "default", "sleep";
 };
 
 &i2c0 {
@@ -319,9 +318,9 @@ zephyr_udc0: &usbd {
         width = <128>;
         height = <128>;
 
-        // ECOM - P0.27
-        extcomin-gpios = <&gpio0 27 GPIO_ACTIVE_HIGH>;
-        extcomin-frequency = <30>;
+        // gpio ECOM - P0.27 (using nRFX GPIOTE for lp instead)
+        //extcomin-gpios = <&gpio0 27 GPIO_ACTIVE_HIGH>;
+        //extcomin-frequency = <30>;
 
         // DISP - P0.06
         disp-en-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
