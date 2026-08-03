@@ -219,26 +219,25 @@
 	status = "okay";
 };
 
-// single image optimized flash layout
 &flash0 {
 	partitions {
 		compatible = "fixed-partitions";
 		#address-cells = <1>;
 		#size-cells = <1>;
 
-		// boot 48KB
+		// mcuboot 72 KB
 		boot_partition: partition@0 {
 			label = "mcuboot";
-			reg = <0x00000000 0x0000C000>;
+			reg = <0x00000000 0x00012000>;
 		};
 
-		// app slot 432KB (shrunk by 16KB)
-		slot0_partition: partition@c000 {
+		// app slot 408 KB
+		slot0_partition: partition@12000 {
 			label = "image-0";
-			reg = <0x0000C000 0x0006C000>;
+			reg = <0x00012000 0x00066000>;
 		};
 
-		// lfs 32KB (increased by 16KB)
+		// cfg storage, 32 KB
 		storage_partition: partition@78000 {
 			label = "storage";
 			reg = <0x00078000 0x00008000>;

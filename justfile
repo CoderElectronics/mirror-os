@@ -19,6 +19,8 @@ setup:
 	west packages pip --install
 	west sdk install
 
+	go install github.com/apache/mynewt-mcumgr-cli/mcumgr@latest
+
 update:
 	#!/bin/bash
 	source ../.venv/bin/activate
@@ -29,24 +31,44 @@ update:
 build:
 	#!/bin/bash
 	source ../.venv/bin/activate
-	west build -p always -b mirror_watch app
+	west build --sysbuild -p always -b mirror_watch app
 
 debug:
 	#!/bin/bash
-	source ../.venv/bin/activate
-	west build -p always -b mirror_watch app -- -DEXTRA_CONF_FILE=debug.conf
+	#source ../.venv/bin/activate
+	#west build --sysbuild -p always -b mirror_watch app -- -DEXTRA_CONF_FILE=debug.conf
 
-flash:
+menuconfig:
+	#!/bin/bash
+	source ../.venv/bin/activate
+	west build -t menuconfig
+
+flash: build
 	#!/bin/bash
 	source ../.venv/bin/activate
 	west flash
-	just flashfs
 
 flash-usb:
 	#!/bin/bash
+	set -e
 	source ../.venv/bin/activate
-	west flash --runner nrfutil
-	just flashfs
+
+	echo "searching for mirror OS in recovery mode..."
+
+	# Grab the first available usbmodem device
+	PORT=$(ls /dev/tty.usbmodem* 2>/dev/null | head -n 1)
+
+	if [ -z "$PORT" ]; then
+		echo "Error: Could not find watch USB port."
+		echo "Did you hold button 4 during reset?"
+		exit 1
+	fi
+
+	echo "Found watch on port: $PORT"
+	echo "Starting firmware upload..."
+
+	mcumgr --conntype serial --connstring "dev=$PORT,baud=115200" image upload build/app/zephyr/zephyr.signed.bin
+	mcumgr --conntype serial --connstring "dev=$PORT,baud=115200" reset
 
 # Internal r/o storage flashing for OS assets
 #

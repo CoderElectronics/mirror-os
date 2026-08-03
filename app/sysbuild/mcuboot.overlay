@@ -1,0 +1,23 @@
+/*
+ * MCUboot-only devicetree overlay (sysbuild convention:
+ * sysbuild/<image_name>.overlay -> mcuboot). This is layered on top of
+ * mirror_watch.dts only for the mcuboot build -- the main application
+ * build never sees this and keeps its own USB config (MSC etc.) untouched.
+ *
+ * Adds a CDC ACM virtual COM port on the nRF52833's internal USB
+ * peripheral (zephyr_udc0, already enabled in mirror_watch.dts) so serial
+ * recovery can run over the internal USB port.
+ */
+
+&zephyr_udc0 {
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};
+
+/ {
+    chosen {
+		zephyr,cdc-acm-uart = &cdc_acm_uart0;
+		zephyr,code-partition = &boot_partition; /* ADD THIS LINE */
+	};
+};
