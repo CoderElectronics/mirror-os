@@ -8,6 +8,11 @@ struct input_hal_device {
     struct gpio_dt_spec down;
     struct gpio_dt_spec select;
     struct gpio_dt_spec back;
+
+    struct gpio_callback up_cb_data;
+    struct gpio_callback down_cb_data;
+    struct gpio_callback select_cb_data;
+    struct gpio_callback back_cb_data;
 };
 
 const struct input_hal_device *input_init(void);

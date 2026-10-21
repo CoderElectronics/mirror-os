@@ -7,6 +7,7 @@
 #include "haptics/haptics_hal.h"
 #include "lcd/fonts/Mirror_Icons12.h"
 #include "lcd/fonts/Org_01.h"
+#include "global_events.h"
 
 /**
  * OS wide common rendering widgets
@@ -73,6 +74,81 @@ void layouts_render_menu_row(mixel_node_t *node, int abs_x, int abs_y) {
     }
 }
 
+/**
+ * Draws the switch of a layouts_toggle_t: a pill with a knob. On = filled pill with the knob on
+ * the right, off = outlined pill with the knob on the left. Drawn in the inverse of the row
+ * (row is filled), like the row's label.
+ */
+#define TOGGLE_SWITCH_W 22
+#define TOGGLE_SWITCH_H 12
+
+void layouts_render_toggle_switch(mixel_node_t *node, int abs_x, int abs_y) {
+    if (!node || !node->user_data) return;
+
+    const layouts_toggle_t *toggle = (const layouts_toggle_t *)node->user_data;
+    int r = node->height / 2;
+    int cy = abs_y + r;
+
+    if (toggle->on) {
+        lcd_fill_round_rect(abs_x, abs_y, node->width, node->height, r, 0);
+        lcd_fill_circle(abs_x + node->width - r - 1, cy, r - 2, 1);
+    } else {
+        lcd_draw_round_rect(abs_x, abs_y, node->width, node->height, r, 0);
+        lcd_fill_circle(abs_x + r, cy, r - 3, 0);
+    }
+}
+
+void layouts_toggle_init(layouts_toggle_t *toggle, mixel_node_t *parent, int x, int y, int width,
+                         const GFXfont *font, const char *text, bool on,
+                         int (*on_change)(bool on, void *ctx), void *ctx) {
+    toggle->text = text;
+    toggle->on = on;
+    toggle->on_change = on_change;
+    toggle->ctx = ctx;
+
+    toggle->label_data.text = text;
+    toggle->label_data.font = font;
+    toggle->label_data.color = 0;
+    toggle->label_data.size = 1;
+
+    mixel_node_init(&toggle->container_node, x, y, width, LAYOUTS_TOGGLE_HEIGHT, false, true,
+                    layouts_render_menu_row);
+    toggle->container_node.user_data = (void *)1;
+
+    mixel_node_init(&toggle->label_node, 8, 11, width - TOGGLE_SWITCH_W - 20, 16, false, false,
+                    layouts_render_label);
+    toggle->label_node.user_data = &toggle->label_data;
+
+    mixel_node_init(&toggle->switch_node, width - TOGGLE_SWITCH_W - 8,
+                    (LAYOUTS_TOGGLE_HEIGHT - TOGGLE_SWITCH_H) / 2, TOGGLE_SWITCH_W,
+                    TOGGLE_SWITCH_H, false, false, layouts_render_toggle_switch);
+    toggle->switch_node.user_data = toggle;
+
+    mixel_node_add_child(&toggle->container_node, &toggle->label_node);
+    mixel_node_add_child(&toggle->container_node, &toggle->switch_node);
+    if (parent) {
+        mixel_node_add_child(parent, &toggle->container_node);
+    }
+}
+
+void layouts_toggle_set(layouts_toggle_t *toggle, bool on) {
+    toggle->on = on;
+}
+
+int layouts_toggle_flip(layouts_toggle_t *toggle) {
+    bool requested = !toggle->on;
+
+    if (toggle->on_change) {
+        int ret = toggle->on_change(requested, toggle->ctx);
+        if (ret != 0) {
+            return ret;
+        }
+    }
+
+    toggle->on = requested;
+    return 0;
+}
+
 #define ROW_HEIGHT 30
 #define SCROLL_PADDING 4
 #define VIEWPORT_HEIGHT 112
@@ -133,10 +209,9 @@ int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, 
     // flattens all newly created nodes into the internal focus array[cite: 2]
     mixel_ui_update_focus_list(&menu_root);
 
-    bool curr_up_state, curr_down_state, curr_select_state, curr_back_state;
-    bool last_up_state = false, last_down_state = false, last_select_state = false, last_back_state = false;
     mixel_anim_t scroll_anim = {0};
     int selected_action_id = -1;
+    bool render_frame = false;
 
     struct drv2605_rom_data click_seq = haptics_effect_single(9);
     struct drv2605_rom_data success_seq = haptics_effect_single(24);
@@ -145,20 +220,24 @@ int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, 
     const struct input_hal_device *input = input_handle();
 
     while (1) {
-        curr_up_state = input_get(&input->up);
-        curr_down_state = input_get(&input->down);
-        curr_select_state = input_get(&input->select);
-        curr_back_state = input_get(&input->back);
+        k_timeout_t wait_time = scroll_anim.active || !render_frame ? K_NO_WAIT : K_FOREVER;
 
-        if (curr_up_state && !last_up_state) {
+        uint32_t triggered = k_event_wait(&global_events,
+                                                EVT_BTN_UP | EVT_BTN_DOWN | EVT_BTN_SELECT | EVT_BTN_BACK,
+                                                true,
+                                                wait_time);
+
+        if (triggered & EVT_BTN_UP) {
             mixel_ui_nav_prev();
             haptics_play(&click_seq);
         }
-        if (curr_down_state && !last_down_state) {
+
+        if (triggered & EVT_BTN_DOWN) {
             mixel_ui_nav_next();
             haptics_play(&click_seq);
         }
-        if (curr_select_state && !last_select_state) {
+
+        if (triggered & EVT_BTN_SELECT) {
             haptics_play(&success_seq);
             input_wait(&input->select, false, 1000);
 
@@ -175,18 +254,14 @@ int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, 
             }
             break;
         }
-        if (curr_back_state && !last_back_state) {
+
+        if (triggered & EVT_BTN_BACK) {
             haptics_play(&back_seq);
             input_wait(&input->back, false, 1000);
 
             selected_action_id = -1;
             break;
         }
-
-
-        last_up_state = curr_up_state;
-        last_down_state = curr_down_state;
-        last_select_state = curr_select_state;
 
         mixel_node_t *focused_node = mixel_ui_get_focused();
         if (focused_node) {
@@ -212,6 +287,7 @@ int layouts_menu_scroll(const char *title, char top_bar_icon, const void *font, 
         lcd_clear(0);
         mixel_render_tree(&menu_root, 0, 0);
         lcd_update();
+        render_frame = true;
 
         k_msleep(15);
     }

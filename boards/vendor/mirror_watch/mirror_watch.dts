@@ -29,6 +29,8 @@
 		zephyr,display = &ls0xx_disp;
 		zephyr,sram = &sram0;
 		zephyr,flash = &flash0;
+		zephyr,smp-uart = &cdc_acm_uart0;
+		zephyr,uart-mcumgr = &cdc_acm_uart0;
 		zephyr,code-partition = &slot0_partition;
 		zephyr,ieee802154 = &ieee802154;
 	};
@@ -88,6 +90,14 @@
 		};
 	};
 
+	/* nPM1100 pins. CHG/ERR are open-drain, active low, weak internal pull-up (no external). */
+	zephyr,user {
+		npm1100-mode-gpios = <&gpio0 31 GPIO_ACTIVE_HIGH>;
+		npm1100-chg-gpios = <&gpio0 2 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		npm1100-err-gpios = <&gpio0 3 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+		npm1100-shpact-gpios = <&gpio0 30 GPIO_ACTIVE_HIGH>;
+	};
+
 	vcom_node: vcom_node {
 		compatible = "vnd,sharp-vcom";
 
@@ -106,7 +116,7 @@
         btnup = &btn3;
         btnback = &btn4;
 
-        // hold button 4 to enter mcuboot bootloader (TODO: test)
+        // hold button 4 to enter mcuboot bootloader
 		mcuboot-button0 = &btn4;
 
 		// use vcom node for LS00X extcom
@@ -139,6 +149,32 @@
         gpios = <26 GPIO_ACTIVE_HIGH>;
         output-high;
     };
+
+	// MODE low = automatic hysteretic/PWM buck. SHPACT low = never enter ship mode.
+	npm1100_mode_hog {
+		gpio-hog;
+		gpios = <31 GPIO_ACTIVE_HIGH>;
+		output-low;
+	};
+
+	npm1100_shpact_hog {
+		gpio-hog;
+		gpios = <30 GPIO_ACTIVE_HIGH>;
+		output-low;
+	};
+
+	// CHG/ERR are open-drain, weak internal pull-up
+	npm1100_chg_hog {
+		gpio-hog;
+		gpios = <2 GPIO_PULL_UP>;
+		input;
+	};
+
+	npm1100_err_hog {
+		gpio-hog;
+		gpios = <3 GPIO_PULL_UP>;
+		input;
+	};
 };
 
 &gpio1 {
@@ -167,7 +203,11 @@
 		vib-overdrive-mv = <2050>;
 	};
 
-	// TODO: look into power saving modes and measure this
+	// Idle power: sensing_init() parks this in deep standby right after boot and
+	// sensing_baro_measure() wakes it for a single forced conversion on demand, so the
+	// ODR and mode below only apply for the short time between driver init and sensing_init().
+	// IIR must stay bypassed: forced measurements are minutes apart, so a filter would
+	// blend each reading with a stale one.
 	bmp581: bmp581@47 {
         compatible = "bosch,bmp581";
         reg = <0x47>;
@@ -179,15 +219,18 @@
         press-osr = <BMP581_DT_OVERSAMPLING_1X>;
         temp-osr = <BMP581_DT_OVERSAMPLING_1X>;
 
-        press-iir = <BMP581_DT_IIR_FILTER_COEFF_7>;
-        temp-iir = <BMP581_DT_IIR_FILTER_COEFF_3>;
+        press-iir = <BMP581_DT_IIR_FILTER_BYPASS>;
+        temp-iir = <BMP581_DT_IIR_FILTER_BYPASS>;
 
         // normal mode power should be very low at 0.125hz, could do low power one shot mode
         power-mode = <BMP581_DT_MODE_NORMAL>;
     };
 
 
-   	// TODO: check power consumption and compare with higher data rates, check ranges
+   	// Idle power: both the accelerometer and gyro are powered down (ODR off) until something
+   	// needs them. The gyro is by far the biggest consumer in this part, and the accelerometer
+   	// is only switched on by the motion tracker (sensing/motion_tracker.c), which restores
+   	// this configuration when tracking stops.
     lsm6dso: lsm6dso@6B {
         compatible = "st,lsm6dso32";
         reg = <0x6B>;
@@ -195,11 +238,11 @@
 
         accel-pm = <LSM6DSO_DT_XL_ULP_MODE>;
         //accel-range = <LSM6DSO_DT_FS_8G>;
-        accel-odr = <LSM6DSO_DT_ODR_1Hz6>;
+        accel-odr = <LSM6DSO_DT_ODR_OFF>;
 
         gyro-pm = <LSM6DSO_DT_GY_NORMAL_MODE>;
         //gyro-range = <LSM6DSO_DT_FS_2000DPS>;
-        gyro-odr = <LSM6DSO_DT_ODR_12Hz5>;
+        gyro-odr = <LSM6DSO_DT_ODR_OFF>;
     };
 
     // TODO: test alarms and LXFO input
@@ -213,6 +256,13 @@
         int-gpios = <&gpio1 9 GPIO_ACTIVE_LOW>;
         alarms-count = <1>;
     };
+
+    // TODO: test all
+    max17048: max17048@36 {
+		compatible = "maxim,max17048";
+		status = "okay";
+		reg = <0x36>;
+	};
 };
 
 &ieee802154 {
@@ -245,10 +295,14 @@
 	};
 };
 
-// internal USB for firmware and usb storage emulation
+// usb device for flashing and file transfer
 zephyr_udc0: &usbd {
 	compatible = "nordic,nrf-usbd";
 	status = "okay";
+
+	cdc_acm_uart0: cdc_acm_uart0 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
 };
 
 // enable DCDC mode for reg to save power

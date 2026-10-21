@@ -14,6 +14,10 @@ setup:
 	brew install --cask nordic-nrf-command-line-tools nrfutil
 	brew install mklittlefs
 
+	# install pyocd rtt pack
+	pyocd pack update
+	pyocd pack install nrf52840_xxaa
+
 	west update
 	west zephyr-export
 	west packages pip --install
@@ -33,20 +37,35 @@ build:
 	source ../.venv/bin/activate
 	west build --sysbuild -p always -b mirror_watch app
 
-debug:
+build-debug:
 	#!/bin/bash
-	#source ../.venv/bin/activate
-	#west build --sysbuild -p always -b mirror_watch app -- -DEXTRA_CONF_FILE=debug.conf
+	source ../.venv/bin/activate
+	west build --sysbuild -p always -b mirror_watch app -- -DEXTRA_CONF_FILE=debug.conf
+
+console:
+	#!/bin/bash
+	source ../.venv/bin/activate
+	pyocd rtt
 
 menuconfig:
 	#!/bin/bash
 	source ../.venv/bin/activate
 	west build -t menuconfig
 
-flash: build
+flash:
 	#!/bin/bash
 	source ../.venv/bin/activate
 	west flash
+
+flash-recover:
+	#!/bin/bash
+	source ../.venv/bin/activate
+	west flash --recover
+
+flash-cmsis:
+	#!/bin/bash
+	source ../.venv/bin/activate
+	west flash --runner pyocd
 
 flash-usb:
 	#!/bin/bash
@@ -101,3 +120,24 @@ flashfs: buildfs
 	python3 -c "from intelhex import IntelHex; ih = IntelHex(); ih.loadbin('{{fs_build_dir}}/lfs.bin', offset={{fs_partition_addr}}); ih.write_hex_file('{{fs_build_dir}}/lfs.hex')"
 
 	nrfjprog --family nrf52 --program {{fs_build_dir}}/lfs.hex --sectorerase --verify --reset
+
+pushfs FILE PATH:
+	#!/bin/bash
+	set -e
+	source ../.venv/bin/activate
+
+	echo "searching for mirror OS..."
+
+	# Grab the first available usbmodem device
+	PORT=$(ls /dev/tty.usbmodem* 2>/dev/null | head -n 1)
+
+	if [ -z "$PORT" ]; then
+		echo "Error: Could not find watch USB port."
+		echo "Did you hold button 4 during reset?"
+		exit 1
+	fi
+
+	echo "Found watch on port: $PORT"
+	echo "Starting file upload..."
+
+	mcumgr --conntype serial --connstring "dev=$PORT,baud=115200,mtu=256" fs upload {{FILE}} /ext_storage/{{PATH}}

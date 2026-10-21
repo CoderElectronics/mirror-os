@@ -9,15 +9,9 @@
  * recovery can run over the internal USB port.
  */
 
-&zephyr_udc0 {
-	cdc_acm_uart0: cdc_acm_uart0 {
-		compatible = "zephyr,cdc-acm-uart";
-	};
-};
-
 / {
     chosen {
 		zephyr,cdc-acm-uart = &cdc_acm_uart0;
-		zephyr,code-partition = &boot_partition; /* ADD THIS LINE */
+		zephyr,code-partition = &boot_partition;
 	};
 };

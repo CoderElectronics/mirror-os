@@ -1,4 +1,5 @@
 #include "ext_rtc_hal.h"
+#include "global_events.h"
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/drivers/rtc.h>
@@ -11,6 +12,10 @@ LOG_MODULE_REGISTER(ext_rtc, LOG_LEVEL_INF);
 #define RV3028_CONTROL1_USEL BIT(4)
 
 static const struct device *ext_rtc_dev = NULL;
+
+static void ext_rtc_minute_isr(const struct device *dev, void *user_data) {
+    k_event_post(&global_events, EVT_RTC_MINUTE);
+}
 
 /* Extract the raw I2C specification from the Devicetree node */
 static const struct i2c_dt_spec rv3028_i2c = I2C_DT_SPEC_GET(DT_NODELABEL(rv3028));
@@ -29,12 +34,33 @@ const struct device *ext_rtc_init(void) {
     	return NULL;
 	}
 
+    rtc_update_set_callback(ext_rtc_dev, ext_rtc_minute_isr, NULL);
+
     LOG_INF("RTC init done");
     return ext_rtc_dev;
 }
 
 const struct device *ext_rtc_handle(void) {
     return ext_rtc_dev;
+}
+
+bool ext_rtc_set_minute_interrupt(void) {
+    if (!i2c_is_ready_dt(&rv3028_i2c)) {
+        LOG_ERR("i2c not ready");
+        return false;
+    }
+
+    int ret = i2c_reg_update_byte_dt(&rv3028_i2c,
+                                     RV3028_REG_CONTROL1,
+                                     RV3028_CONTROL1_USEL,
+                                     RV3028_CONTROL1_USEL);
+
+    if (ret != 0) {
+        LOG_ERR("int set err (%d)", ret);
+        return false;
+    }
+
+    return true;
 }
 
 bool ext_rtc_set_alarm(struct rtc_time *time, rtc_alarm_callback callback, void *user_data) {
@@ -92,25 +118,6 @@ bool ext_rtc_get_time(struct rtc_time *time) {
     int ret = rtc_get_time(ext_rtc_dev, time);
     if (ret != 0) {
         LOG_ERR("get failed %d", ret);
-        return false;
-    }
-
-    return true;
-}
-
-bool ext_rtc_set_minute_interrupt(void) {
-    if (!i2c_is_ready_dt(&rv3028_i2c)) {
-        LOG_ERR("i2c not ready");
-        return false;
-    }
-
-    int ret = i2c_reg_update_byte_dt(&rv3028_i2c,
-                                     RV3028_REG_CONTROL1,
-                                     RV3028_CONTROL1_USEL,
-                                     RV3028_CONTROL1_USEL);
-
-    if (ret != 0) {
-        LOG_ERR("int set err (%d)", ret);
         return false;
     }
 

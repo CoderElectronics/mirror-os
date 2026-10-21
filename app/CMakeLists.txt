@@ -25,6 +25,9 @@ target_sources(app PRIVATE ${app_sources})
 # Tick engine FFI linking
 zephyr_linker_sources(DATA_SECTIONS src/tick_engine/tick_sections.ld)
 
+# App and service registries (src/apps)
+zephyr_linker_sources(DATA_SECTIONS src/apps/registry_sections.ld)
+
 # The code below locates the git index file for this repository and adds it as a dependency for
 # the application VERSION file so that if the repo has a new commit added, even if no files in
 # the build have changed, the application version file will be regenerated with the new git commit

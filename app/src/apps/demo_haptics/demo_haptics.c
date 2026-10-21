@@ -4,6 +4,8 @@
 #include <lcd/lcd_hal.h>
 #include <lcd/lcd_prim.h>
 #include <lcd/fonts/Org_01.h>
+#include <lcd/fonts/Mirror_Icons12.h>
+#include <apps/app_registry.h>
 
 int demo_haptics(void) {
     const struct input_hal_device *input = input_handle();
@@ -55,3 +57,5 @@ int demo_haptics(void) {
 
     return 0;
 }
+
+APP_REGISTER(haptics_demo, "Haptic Demo", ICON_VIBRATE, demo_haptics);

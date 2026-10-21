@@ -1,3 +1,4 @@
 #pragma once
 
-/* put all global config flags here and include this in all files where used */
+#define MIRROR_VERSION "1.0.0"
+#define MIRROR_AUTHOR "Ari Stehney"

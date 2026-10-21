@@ -9,6 +9,7 @@
 #include "haptics/haptics_hal.h"
 #include "lcd/fonts/Mirror_Icons12.h"
 #include "lcd/fonts/Org_01.h"
+#include "apps/app_registry.h"
 
 typedef struct {
     int64_t elapsed;
@@ -129,3 +130,5 @@ int app_stopwatch(void) {
 
     return 0;
 }
+
+APP_REGISTER(stopwatch, "Stopwatch", ICON_CLOCK, app_stopwatch);
