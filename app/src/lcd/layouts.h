@@ -140,7 +140,7 @@ bool layouts_notice_confirm(const char *title, unsigned char icon, layouts_notic
  * chooses the focused row, BACK cancels. Starts with the current choice focused. Blocks until one
  * of those.
  *
- * labels holds `count` strings (1 to 8) that must stay valid while the screen is open, `selected`
+ * labels holds `count` strings (1 to 16) that must stay valid while the screen is open, `selected`
  * is the index of the current choice. Returns the index of the chosen row (also if it is the
  * current one), or -1 if the user backed out.
  */

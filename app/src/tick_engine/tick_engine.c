@@ -10,8 +10,10 @@
 #include <zephyr/kernel.h>
 #include <zephyr/fs/fs.h>
 #include <zephyr/sys/iterable_sections.h>
+#include <errno.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <string.h>
 
 LOG_MODULE_REGISTER(tick_engine, LOG_LEVEL_INF);
 
@@ -19,6 +21,7 @@ static ffi_handler_t registry[SYS_MAX_FUNCTIONS] = {0};
 
 /* vm state is global alloc. which means only one tick engine app/instance can be run at a time */
 uvm32_state_t vmst;
+static bool face_resident = false;
 
 void tick_registry_init(void) {
     for (int i = 0; i < SYS_MAX_FUNCTIONS; i++) {
@@ -134,25 +137,21 @@ bool tick_load_binary(uvm32_state_t *vmst, const char *filepath) {
     return true;
 }
 
-int tick_launch(const char *path) {
+/*
+ * Runs the loaded program until it halts or fails, serving its syscalls. slice is how many
+ * instructions it may run without making a syscall before it counts as hung. With a deadline
+ * (uptime in ms, 0 for none) the run is abandoned when it passes it, checked at every syscall.
+ * Returns 0 if the program halted, -ETIMEDOUT or -EIO otherwise.
+ */
+static int vm_run(uint32_t slice, int64_t deadline_ms) {
     uvm32_evt_t evt;
-    bool isrunning = true;
 
-    tick_registry_init();
-    uvm32_init(&vmst);
-
-    if (!tick_load_binary(&vmst, path)) {
-        LOG_INF("tick_load_binary failed\n");
-        return false;
-    }
-
-    while(isrunning) {
-        uvm32_run(&vmst, &evt, 100);
+    while (1) {
+        uvm32_run(&vmst, &evt, slice);
 
         switch(evt.typ) {
             case UVM32_EVT_END:
-                isrunning = false;
-                break;
+                return 0;
 
             case UVM32_EVT_SYSCALL:
                 if (evt.data.syscall.code >= UVM32_SYSCALL_HALT) {
@@ -169,17 +168,105 @@ int tick_launch(const char *path) {
                         LOG_INF("invalid FFI 0x%08x\n", evt.data.syscall.code);
                     }
                 }
+
+                if (deadline_ms && k_uptime_get() > deadline_ms) {
+                    return -ETIMEDOUT;
+                }
                 break;
 
             case UVM32_EVT_ERR:
                 LOG_INF("UVM32_EVT_ERR code: %d\n", (int)evt.data.err.errcode);
-                isrunning = false;
-                break;
+                return -EIO;
 
             default:
                 break;
         }
     }
+}
 
+int tick_launch(const char *path) {
+    /* this overwrites the VM's memory, so a resident watch face has to be loaded again later */
+    face_resident = false;
+
+    tick_registry_init();
+    uvm32_init(&vmst);
+
+    if (!tick_load_binary(&vmst, path)) {
+        LOG_INF("tick_load_binary failed\n");
+        return false;
+    }
+
+    vm_run(100, 0);
     return 0;
+}
+
+/*
+ * Watch face runtime. A face is loaded into the VM's memory once and stays there. Every frame the
+ * CPU is reset to the start of the program (the memory is left alone, so nothing is read from
+ * storage) and the face runs until it halts, having drawn its frame.
+ */
+
+/* a frame is a few drawing calls, anything much longer is a face that is stuck */
+#define FACE_FRAME_TIMEOUT_MS 3000
+#define FACE_SLICE_INSTR 20000
+
+#define FACE_PATH_MAX 96
+
+static char face_path[FACE_PATH_MAX];
+
+bool tick_face_load(const char *path) {
+    if (!path || strlen(path) >= sizeof(face_path)) {
+        return false;
+    }
+
+    face_resident = false;
+
+    tick_registry_init();
+    uvm32_init(&vmst);
+
+    if (!tick_load_binary(&vmst, path)) {
+        LOG_WRN("could not load face %s", path);
+        face_path[0] = '\0';
+        return false;
+    }
+
+    strcpy(face_path, path);
+    face_resident = true;
+    return true;
+}
+
+/* CPU back to the program start with a fresh stack, memory untouched */
+static void vm_restart(void) {
+    memset(&vmst._core, 0, sizeof(vmst._core));
+    vmst._status = UVM32_STATUS_PAUSED;
+    vmst._err = UVM32_ERR_NONE;
+    memset(&vmst._ioevt, 0, sizeof(vmst._ioevt));
+    vmst._extramDirty = false;
+
+    vmst._core.pc = MINIRV32_RAM_IMAGE_OFFSET;
+    vmst._core.regs[2] = ((MINIRV32_RAM_IMAGE_OFFSET + UVM32_MEMORY_SIZE) & ~0xF) - 16;
+    vmst._core.extraflags |= 3;
+#ifdef UVM32_STACK_PROTECTION
+    vmst._stack_canary = (uint8_t *)NULL;
+#endif
+}
+
+int tick_face_render(void) {
+    if (!face_path[0]) {
+        return -ENOENT;
+    }
+
+    if (face_resident) {
+        vm_restart();
+    } else {
+        /* an app ran in between and used the memory */
+        char path[FACE_PATH_MAX];
+
+        strcpy(path, face_path);
+        if (!tick_face_load(path)) {
+            return -EIO;
+        }
+    }
+
+    return vm_run(FACE_SLICE_INSTR, k_uptime_get() + FACE_FRAME_TIMEOUT_MS);
 }

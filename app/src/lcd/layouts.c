@@ -391,7 +391,7 @@ bool layouts_notice_confirm(const char *title, unsigned char icon, layouts_notic
  * Option picker: a menu of choices where one is marked as the current one, like radio buttons.
  */
 
-#define OPTION_MAX 8
+#define OPTION_MAX 16
 
 typedef struct {
     mixel_node_t container_node;
