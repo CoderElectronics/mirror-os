@@ -259,6 +259,78 @@ void mixel_anim_start(mixel_anim_t *anim, int *target, int end_val, int duration
  *
  * @param head The head of the animation list
  */
+#define SCROLL_DURATION_MS 300
+
+void mixel_scroller_init(mixel_scroller_t *s, mixel_node_t *layer, int viewport_h) {
+    s->layer = layer;
+    s->viewport_h = viewport_h;
+    s->target_y = layer->y;
+    s->anim = (mixel_anim_t){0};
+}
+
+void mixel_scroller_sync(mixel_scroller_t *s) {
+    s->target_y = s->layer->y;
+    s->anim.active = false;
+}
+
+int mixel_scroller_min_y(const mixel_scroller_t *s) {
+    int min_y = s->viewport_h - s->layer->height;
+
+    return min_y < 0 ? min_y : 0;
+}
+
+bool mixel_scroller_active(const mixel_scroller_t *s) {
+    return s->anim.active;
+}
+
+bool mixel_scroller_at_top(const mixel_scroller_t *s) {
+    return s->target_y >= 0;
+}
+
+bool mixel_scroller_at_bottom(const mixel_scroller_t *s) {
+    return s->target_y <= mixel_scroller_min_y(s);
+}
+
+static void scroller_start(mixel_scroller_t *s, int y) {
+    s->target_y = y;
+    mixel_anim_start(&s->anim, &s->layer->y, y, SCROLL_DURATION_MS);
+}
+
+void mixel_scroller_scroll_to(mixel_scroller_t *s, int y) {
+    int min_y = mixel_scroller_min_y(s);
+
+    scroller_start(s, y < min_y ? min_y : (y > 0 ? 0 : y));
+}
+
+void mixel_scroller_scroll_by(mixel_scroller_t *s, int dy) {
+    mixel_scroller_scroll_to(s, s->target_y + dy);
+}
+
+void mixel_scroller_follow_focus(mixel_scroller_t *s, int padding) {
+    mixel_node_t *focused = mixel_ui_get_focused();
+    if (!focused) {
+        return;
+    }
+
+    int target = s->layer->y;
+    int virtual_y = s->anim.active ? s->anim.end_val : s->layer->y;
+    int screen_y = virtual_y + focused->y;
+
+    if (screen_y < padding) {
+        target = padding - focused->y;
+    } else if (screen_y + focused->height > s->viewport_h - padding) {
+        target = (s->viewport_h - padding) - (focused->y + focused->height);
+    }
+
+    if (target != s->layer->y && (!s->anim.active || s->anim.end_val != target)) {
+        scroller_start(s, target);
+    }
+}
+
+void mixel_scroller_tick(mixel_scroller_t *s) {
+    mixel_anim_tick(&s->anim);
+}
+
 void mixel_anim_tick(mixel_anim_t *head) {
     int64_t now = k_uptime_get();
     mixel_anim_t *current = head;

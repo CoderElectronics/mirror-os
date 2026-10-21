@@ -13,6 +13,7 @@
 #include "haptics/haptics_hal.h"
 #include "global_events.h"
 #include "storage_helpers.h"
+#include "config_store.h"
 
 enum {
     SETTINGS_STORAGE_ERASE_ALL = 1,
@@ -31,9 +32,36 @@ static layouts_menu_item_t buttons[BTN_COUNT] = {
     {.text = "Erase Apps",  .icon = ICON_GRID_MIXED, .action_id = SETTINGS_STORAGE_ERASE_APPS},
 };
 
-static layouts_menu_item_t confirm_items[] = {
-    {.text = "Confirm Erase", .icon = ICON_DELETE, .action_id = 1},
-};
+/* how long SELECT has to be held to confirm an erase */
+#define ERASE_HOLD_MS 2000
+
+/* Erasing is destructive, so ask first: hold SELECT to erase, BACK cancels. */
+static bool confirm_erase(int selection)
+{
+    static const char *const all_body[] = { "Deletes all faces,", "apps and settings." };
+    static const char *const faces_body[] = { "Deletes all", "installed faces." };
+    static const char *const apps_body[] = { "Deletes all", "installed apps." };
+
+    layouts_notice_t notice = {
+        .title = "WARNING",
+        .body_count = 2,
+        .footer = { "Hold SELECT to erase", "BACK to cancel" },
+    };
+
+    switch (selection) {
+        case SETTINGS_STORAGE_ERASE_ALL:
+            notice.body = all_body;
+            break;
+        case SETTINGS_STORAGE_ERASE_FACES:
+            notice.body = faces_body;
+            break;
+        default:
+            notice.body = apps_body;
+            break;
+    }
+
+    return layouts_notice_confirm("Are you sure?", ICON_DELETE, &notice, ERASE_HOLD_MS);
+}
 
 
 static int erase_path(const char *dir)
@@ -48,6 +76,8 @@ static void erase_selected(int selection)
     switch (selection) {
         case SETTINGS_STORAGE_ERASE_ALL:
             erase_dir("/ext_storage");
+            /* the config lives on the internal partition, so it needs its own erase */
+            config_store_erase_all(config_store_handle());
             break;
         case SETTINGS_STORAGE_ERASE_FACES:
             erase_path("/ext_storage/faces");
@@ -173,8 +203,7 @@ int settings_storage() {
                     continue;
                 }
 
-                /* Erasing is destructive, so ask first. Back cancels. */
-                if (layouts_menu_scroll("Are you sure?", ICON_DELETE, &Org_01, confirm_items, 1) == 1) {
+                if (confirm_erase(buttons[i].action_id)) {
                     erase_selected(buttons[i].action_id);
                     read_usage(&usage_percent, usage_text, sizeof(usage_text));
                 }

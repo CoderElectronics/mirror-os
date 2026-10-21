@@ -31,20 +31,8 @@ struct pmic_battery_status {
 const struct pmic_hal_device *pmic_init(void);
 const struct pmic_hal_device *pmic_handle(void);
 
-/* nPM1100 charger */
 int pmic_get_charge_status(struct pmic_charge_status *status);
-
-/* MAX17048 fuel gauge. Reports 0 V, 0 % and 0 rate if it did not init (e.g. no battery). */
 int pmic_get_battery_status(struct pmic_battery_status *status);
 int32_t pmic_rate_to_ma(int32_t rate_mpct_per_hr, uint32_t capacity_mah);
-
-/* nPM1100 buck mode: true = forced PWM (low ripple, more Iq), false = automatic (default) */
 int pmic_set_forced_pwm(bool forced);
-
-/*
- * Enter ship mode: nPM1100 disconnects the battery and the whole board loses power.
- * Returns -EBUSY (without doing anything) if USB VBUS is present. On success this does not
- * return. It is only returned from on failure. Wake-up requires VBUS to be connected, since
- * SHPHLD is floating (no button).
- */
 int pmic_enter_ship_mode(void);

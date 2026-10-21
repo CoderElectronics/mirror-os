@@ -67,7 +67,7 @@ flash-cmsis:
 	source ../.venv/bin/activate
 	west flash --runner pyocd
 
-flash-usb:
+flash-usb: build
 	#!/bin/bash
 	set -e
 	source ../.venv/bin/activate

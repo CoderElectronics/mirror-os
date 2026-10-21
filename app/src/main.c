@@ -16,6 +16,7 @@
 #include "pmic/pmic_hal.h"
 #include "ext_rtc/ext_rtc_hal.h"
 #include "sensing/sensing_hal.h"
+#include "settings/config_store.h"
 #include "apps/service_registry.h"
 #include "lcd/lcd_hal.h"
 #include "lcd/lcd_prim.h"
@@ -63,6 +64,10 @@ int main(void) {
 
     if (!sensing_init()) {
         LOG_ERR("sensing init err");
+    }
+
+    if (!config_store_init()) {
+        LOG_ERR("config store init err");
     }
 
     if (usb_enable(NULL) != 0) {

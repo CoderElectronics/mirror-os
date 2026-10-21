@@ -5,6 +5,7 @@
 #include <zephyr/logging/log.h>
 
 #include "app_activity.h"
+#include "activity_service.h"
 #include "lcd/mixel.h"
 #include "lcd/layouts.h"
 #include "lcd/lcd_hal.h"
@@ -159,11 +160,11 @@ static void init_text(text_line_t *line, mixel_node_t *parent, int y, int height
 }
 
 static int steps_toggle_changed(bool on, void *ctx) {
-    return motion_tracker_set_steps_enabled(on);
+    return activity_service_set_steps_enabled(on);
 }
 
 static int sleep_toggle_changed(bool on, void *ctx) {
-    return motion_tracker_set_sleep_enabled(on);
+    return activity_service_set_sleep_enabled(on);
 }
 
 /* is the node fully inside the viewport at the current scroll position */
@@ -223,13 +224,12 @@ int app_activity(void) {
     struct drv2605_rom_data success_seq = haptics_effect_single(24);
     struct drv2605_rom_data back_seq = haptics_effect_single(88);
 
-    mixel_anim_t scroll_anim = {0};
-    int min_scroll_y = VIEWPORT_HEIGHT - CONTENT_BOTTOM;
-    int target_scroll_y = 0;
+    mixel_scroller_t scroller;
+    mixel_scroller_init(&scroller, &scroll_layer, VIEWPORT_HEIGHT);
     bool needs_render = true;
 
     while (1) {
-        bool animating = scroll_anim.active;
+        bool animating = mixel_scroller_active(&scroller);
         k_timeout_t wait_time = (animating || needs_render) ? K_NO_WAIT : K_MSEC(REFRESH_MS);
 
         uint32_t triggered = k_event_wait(&global_events,
@@ -252,15 +252,14 @@ int app_activity(void) {
         }
 
         /* the switches sit at the bottom: once scrolled there UP/DOWN move between them */
-        bool at_bottom = target_scroll_y <= min_scroll_y;
+        bool at_bottom = mixel_scroller_at_bottom(&scroller);
 
         if (triggered & EVT_BTN_UP) {
             haptics_play(&tick_seq);
             if (at_bottom && mixel_ui_get_focused() != &steps_toggle.container_node) {
                 mixel_ui_nav_prev();
             } else {
-                target_scroll_y = MIN(target_scroll_y + SCROLL_STEP, 0);
-                mixel_anim_start(&scroll_anim, &scroll_layer.y, target_scroll_y, 300);
+                mixel_scroller_scroll_by(&scroller, SCROLL_STEP);
             }
             needs_render = true;
         }
@@ -268,8 +267,7 @@ int app_activity(void) {
         if (triggered & EVT_BTN_DOWN) {
             haptics_play(&tick_seq);
             if (!at_bottom) {
-                target_scroll_y = MAX(target_scroll_y - SCROLL_STEP, min_scroll_y);
-                mixel_anim_start(&scroll_anim, &scroll_layer.y, target_scroll_y, 300);
+                mixel_scroller_scroll_by(&scroller, -SCROLL_STEP);
             } else {
                 mixel_ui_nav_next();
             }
@@ -309,7 +307,7 @@ int app_activity(void) {
             break;
         }
 
-        mixel_anim_tick(&scroll_anim);
+        mixel_scroller_tick(&scroller);
 
         /* animating was sampled before the tick, so the frame that finishes the scroll draws too */
         if (needs_render || animating) {

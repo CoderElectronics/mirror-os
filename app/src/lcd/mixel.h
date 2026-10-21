@@ -59,3 +59,38 @@ typedef struct mixel_anim_s {
 
 void mixel_anim_start(mixel_anim_t *anim, int *target, int end_val, int duration_ms);
 void mixel_anim_tick(mixel_anim_t *head);
+
+/**
+ * Mixel vertical scroller: animated scrolling of a tall layer (a child of a clipping layer) inside
+ * a viewport. Two ways to drive it, both share the animation and bookkeeping:
+ *
+ *  - focus driven (menus): call mixel_scroller_follow_focus() after moving focus and the layer
+ *    scrolls just enough to keep the focused node on screen.
+ *  - step driven (pages with text): mixel_scroller_scroll_by() moves by a fixed step, clamped to
+ *    the layer's height, and mixel_scroller_at_bottom() says when to hand over to focus
+ *    navigation.
+ *
+ * Call mixel_scroller_tick() once per frame and keep rendering while mixel_scroller_active().
+ */
+typedef struct {
+    mixel_node_t *layer;
+    int viewport_h;
+    int target_y; /* where the layer is heading, or resting */
+    mixel_anim_t anim;
+} mixel_scroller_t;
+
+void mixel_scroller_init(mixel_scroller_t *s, mixel_node_t *layer, int viewport_h);
+
+/* The layer was rebuilt (re-initialised) while the scroller was in use, forget any animation. */
+void mixel_scroller_sync(mixel_scroller_t *s);
+
+/* The most the layer can be scrolled, its y is between this and 0. */
+int mixel_scroller_min_y(const mixel_scroller_t *s);
+bool mixel_scroller_active(const mixel_scroller_t *s);
+bool mixel_scroller_at_top(const mixel_scroller_t *s);
+bool mixel_scroller_at_bottom(const mixel_scroller_t *s);
+
+void mixel_scroller_scroll_to(mixel_scroller_t *s, int y);
+void mixel_scroller_scroll_by(mixel_scroller_t *s, int dy);
+void mixel_scroller_follow_focus(mixel_scroller_t *s, int padding);
+void mixel_scroller_tick(mixel_scroller_t *s);

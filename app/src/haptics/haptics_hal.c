@@ -7,6 +7,9 @@ LOG_MODULE_REGISTER(haptics, LOG_LEVEL_INF);
 
 static const struct device *haptics_dev = NULL;
 
+/* the UI thread and background services (timers) both play effects */
+static K_MUTEX_DEFINE(haptics_lock);
+
 /* init the haptics driver IC */
 const struct device *haptics_init(void) {
     haptics_dev = DEVICE_DT_GET(DT_NODELABEL(drv2605l));
@@ -34,18 +37,21 @@ int haptics_play(const struct drv2605_rom_data *effect) {
 
     int ret = 0;
 
+    k_mutex_lock(&haptics_lock, K_FOREVER);
+
 	ret = drv2605_haptic_config(haptics_dev, DRV2605_HAPTICS_SOURCE_ROM, &config_data);
 	if (ret < 0) {
 		LOG_ERR("DRV2605 ROM conf fail");
-		return ret;
+		goto out;
 	}
 
 	ret = haptics_start_output(haptics_dev);
 	if (ret < 0) {
 	    LOG_ERR("DRV2605 event start fail");
-		return ret;
 	}
 
+out:
+    k_mutex_unlock(&haptics_lock);
 	return ret;
 }
 

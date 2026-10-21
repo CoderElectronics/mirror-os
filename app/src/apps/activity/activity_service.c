@@ -6,9 +6,40 @@
 #include "activity_service.h"
 #include "ext_rtc/ext_rtc_hal.h"
 #include "sensing/motion_tracker.h"
+#include "settings/config_store.h"
 #include "apps/service_registry.h"
 
 LOG_MODULE_REGISTER(activity_service, LOG_LEVEL_INF);
+
+#define CONFIG_KEY_STEPS "activity/steps"
+#define CONFIG_KEY_SLEEP "activity/sleep"
+
+static int save_enabled(const char *key, bool enabled) {
+    int ret = config_store_set_bool(config_store_handle(), key, enabled);
+
+    if (ret < 0) {
+        LOG_WRN("could not save %s (%d)", key, ret);
+    }
+    return ret;
+}
+
+int activity_service_set_steps_enabled(bool enabled) {
+    int ret = motion_tracker_set_steps_enabled(enabled);
+
+    if (ret == 0) {
+        save_enabled(CONFIG_KEY_STEPS, enabled);
+    }
+    return ret;
+}
+
+int activity_service_set_sleep_enabled(bool enabled) {
+    int ret = motion_tracker_set_sleep_enabled(enabled);
+
+    if (ret == 0) {
+        save_enabled(CONFIG_KEY_SLEEP, enabled);
+    }
+    return ret;
+}
 
 /*
  * The RTC holds the wall clock time the user set, so this is "seconds since the epoch" of that
@@ -49,14 +80,23 @@ int activity_service_init(void) {
         return ret;
     }
 
-    ret = motion_tracker_set_steps_enabled(true);
-    if (ret < 0) {
-        LOG_ERR("step tracking enable err %d", ret);
-        return ret;
+    struct config_store *store = config_store_handle();
+    bool want_steps = config_store_get_bool_or(store, CONFIG_KEY_STEPS, true);
+    bool want_sleep = config_store_get_bool_or(store, CONFIG_KEY_SLEEP, true);
+
+    /* not saved here: what the user chose stays as it was even if it cannot be applied right now */
+    if (want_steps) {
+        ret = motion_tracker_set_steps_enabled(true);
+        if (ret < 0) {
+            LOG_ERR("step tracking enable err %d", ret);
+            return ret;
+        }
     }
 
     /* sleep tracking needs a valid clock, otherwise leave it off until the user can enable it */
-    if (rtc_now() != 0) {
+    if (!want_sleep) {
+        LOG_INF("sleep tracking is switched off");
+    } else if (rtc_now() != 0) {
         ret = motion_tracker_set_sleep_enabled(true);
         if (ret < 0) {
             LOG_ERR("sleep tracking enable err %d", ret);

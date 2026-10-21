@@ -4,20 +4,22 @@
 #include "lcd/fonts/Org_01.h"
 #include <zephyr/logging/log.h>
 
-#include "settings_sensors.h"
+#include "settings_nfc.h"
 #include "settings_firmware.h"
 #include "settings_about.h"
 #include "settings_storage.h"
+#include "settings_time.h"
+#include "settings_battery.h"
 
-LOG_MODULE_REGISTER(settings, LOG_LEVEL_INF);
+/* not just "settings": that is the name of the Zephyr settings subsystem's log module */
+LOG_MODULE_REGISTER(settings_menu, LOG_LEVEL_INF);
 
 enum {
     SETTINGS_THREAD = 1,
     SETTINGS_BLUETOOTH,
-    SETTINGS_BATTERY,
+
     SETTINGS_HAPTICS,
     SETTINGS_STORAGE,
-    SETTINGS_TIME,
     SETTINGS_ABOUT,
 };
 
@@ -25,11 +27,11 @@ enum {
 static layouts_menu_item_t settings_root_items[] = {
     {.text = "Thread",        .icon = ICON_BRANCH_HORIZONTAL,  .action_id = SETTINGS_THREAD},
     {.text = "Bluetooth",     .icon = ICON_BLUETOOTH,          .action_id = SETTINGS_BLUETOOTH},
-    {.text = "Battery",       .icon = ICON_BATTERY_0,          .action_id = SETTINGS_BATTERY},
+    {.text = "Battery",       .icon = ICON_BATTERY_0,          .action_ptr = settings_battery,  .has_action_ptr = true},
     {.text = "Haptics",       .icon = ICON_VIBRATE,            .action_id = SETTINGS_HAPTICS},
-    {.text = "NFC & Sensors", .icon = ICON_WALLET,             .action_ptr = settings_sensors,  .has_action_ptr = true},
+    {.text = "NFC",           .icon = ICON_WALLET,             .action_ptr = settings_nfc,  .has_action_ptr = true},
     {.text = "Storage",       .icon = ICON_DOWNLOAD_CLOUD,     .action_ptr = settings_storage,  .has_action_ptr = true},
-    {.text = "Time",          .icon = ICON_CLOCK,              .action_id = SETTINGS_TIME},
+    {.text = "Time",          .icon = ICON_CLOCK,              .action_ptr = settings_time,     .has_action_ptr = true},
     {.text = "About",         .icon = ICON_STAR,               .action_ptr = settings_about,    .has_action_ptr = true},
     {.text = "FW Update",     .icon = ICON_SMARTPHONE,         .action_ptr = settings_firmware, .has_action_ptr = true},
 };
