@@ -7,6 +7,7 @@
 LOG_MODULE_REGISTER(pmic_hal, LOG_LEVEL_INF);
 
 #define MAX17048_REG_VCELL  0x02 /* 78.125 uV/LSB, followed immediately by SOC */
+#define MAX17048_REG_SOC    0x04 /* high byte is whole percent, low byte 1/256 % */
 #define MAX17048_REG_MODE   0x06
 #define MAX17048_REG_CONFIG 0x0C
 #define MAX17048_REG_CRATE  0x16 /* signed, 0.208 %/hr per LSB */
@@ -83,6 +84,7 @@ static int fuel_gauge_set_sleep(bool sleep) {
     return max17048_write16(MAX17048_REG_MODE, 0);
 }
 
+
 const struct pmic_hal_device *pmic_init(void) {
     if (!gpio_is_ready_dt(&pmic_dev.mode)
      || !gpio_is_ready_dt(&pmic_dev.chg)
@@ -108,6 +110,7 @@ const struct pmic_hal_device *pmic_init(void) {
     if (fuel_gauge_set_sleep(false) < 0) {
         LOG_WRN("max17048 wake fail");
     }
+
 
     pmic_ready = true;
     LOG_INF("pmic init done");
@@ -150,26 +153,21 @@ int pmic_get_battery_status(struct pmic_battery_status *status) {
         return 0;
     }
 
-    /* VCELL (0x02) and SOC (0x04) are adjacent, read both in one transaction */
-    uint8_t reg = MAX17048_REG_VCELL;
-    uint8_t buf[4];
-    int ret = i2c_write_read_dt(&pmic_dev.fuel_gauge_i2c, &reg, sizeof(reg), buf, sizeof(buf));
+    /* one register per transaction: the chip does not advance its register pointer mid-read */
+    uint16_t vcell, soc, crate_raw;
+    int ret = max17048_read16(MAX17048_REG_VCELL, &vcell);
+    if (ret == 0) {
+        ret = max17048_read16(MAX17048_REG_SOC, &soc);
+    }
+    if (ret == 0) {
+        ret = max17048_read16(MAX17048_REG_CRATE, &crate_raw);
+    }
     if (ret < 0) {
-        LOG_ERR("max17048 vcell/soc read fail %d", ret);
+        LOG_ERR("max17048 read fail %d", ret);
         return ret;
     }
 
-    uint16_t vcell = sys_get_be16(&buf[0]);
-    uint16_t soc = sys_get_be16(&buf[2]);
-
-    reg = MAX17048_REG_CRATE;
-    ret = i2c_write_read_dt(&pmic_dev.fuel_gauge_i2c, &reg, sizeof(reg), buf, 2);
-    if (ret < 0) {
-        LOG_ERR("max17048 crate read fail %d", ret);
-        return ret;
-    }
-
-    int16_t crate = (int16_t)sys_get_be16(buf);
+    int16_t crate = (int16_t)crate_raw;
 
     /* 78.125 uV/LSB == 5/64 mV/LSB */
     status->voltage_mv = ((uint32_t)vcell * 5) / 64;

@@ -21,6 +21,7 @@ static int low_readings = 0;
 static void check_handler(struct k_work *work) {
     struct pmic_battery_status battery;
 
+
     /* 0 mV means no reading (no battery or fuel gauge), not an empty battery */
     if (pmic_get_battery_status(&battery) == 0 && battery.voltage_mv != 0
      && battery.voltage_mv <= PMIC_SHIP_VOLTAGE_MV) {
