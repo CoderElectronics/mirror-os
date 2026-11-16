@@ -24,6 +24,9 @@ LOG_MODULE_REGISTER(app_timers, LOG_LEVEL_INF);
 #define VIEWPORT_HEIGHT 112
 #define SCROLL_PADDING  4
 
+/* holding select on a timer or alarm this long deletes it */
+#define DELETE_HOLD_MS 700
+
 /* ---------------------------------------------------------------------------------------------
  * Adding
  * ------------------------------------------------------------------------------------------- */
@@ -308,11 +311,46 @@ int app_timers(void) {
         }
 
         if (triggered & EVT_BTN_SELECT) {
-            input_wait(&input->select, false, 1000);
-
             mixel_node_t *focused = mixel_ui_get_focused();
 
-            if (focused == &ui.add_timer_row.container_node) {
+            int toggle_index = -1;
+            for (int i = 0; i < ui.toggle_count; i++) {
+                if (focused == &ui.toggles[i].container_node) {
+                    toggle_index = i;
+                    break;
+                }
+            }
+
+            /*
+             * On an entry a short press flips its switch and a long press deletes it, so what the
+             * press means is only known once it is released or has been held long enough. The add
+             * rows act at once.
+             */
+            bool deleted = false;
+            if (toggle_index >= 0) {
+                int64_t start = k_uptime_get();
+
+                while (input_get(&input->select)) {
+                    if (k_uptime_get() - start >= DELETE_HOLD_MS) {
+                        deleted = true;
+                        break;
+                    }
+                    k_msleep(10);
+                }
+            }
+            input_wait(&input->select, false, 1000);
+
+            if (deleted) {
+                int ret = timers_service_remove(ui.toggle_slot[toggle_index]);
+                if (ret == 0) {
+                    haptics_play(&success_seq);
+                } else {
+                    LOG_ERR("could not delete entry (%d)", ret);
+                    haptics_play(&back_seq);
+                }
+                status_text[0] = '\0';
+                rebuild = true;
+            } else if (focused == &ui.add_timer_row.container_node) {
                 haptics_play(&success_seq);
                 new_timer();
                 rebuild = true;
@@ -320,23 +358,16 @@ int app_timers(void) {
                 haptics_play(&success_seq);
                 new_alarm();
                 rebuild = true;
-            } else {
-                for (int i = 0; i < ui.toggle_count; i++) {
-                    if (focused != &ui.toggles[i].container_node) {
-                        continue;
-                    }
-
-                    int ret = layouts_toggle_flip(&ui.toggles[i]);
-                    if (ret == 0) {
-                        haptics_play(&success_seq);
-                    } else {
-                        LOG_ERR("could not change entry (%d)", ret);
-                        haptics_play(&back_seq);
-                    }
-                    /* a cancelled timer disappears, so the list has to be rebuilt */
-                    rebuild = true;
-                    break;
+            } else if (toggle_index >= 0) {
+                int ret = layouts_toggle_flip(&ui.toggles[toggle_index]);
+                if (ret == 0) {
+                    haptics_play(&success_seq);
+                } else {
+                    LOG_ERR("could not change entry (%d)", ret);
+                    haptics_play(&back_seq);
                 }
+                /* a cancelled timer disappears, so the list has to be rebuilt */
+                rebuild = true;
             }
         }
 
