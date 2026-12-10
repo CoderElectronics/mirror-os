@@ -19,7 +19,7 @@ LOG_MODULE_REGISTER(sharp_vcom, LOG_LEVEL_INF);
 BUILD_ASSERT(VCOM_FREQ_HZ > 0, "VCOM frequency must be greater than 0");
 BUILD_ASSERT(RTC_TICKS_PER_TOGGLE <= 0xFFFFFF, "Frequency is too low, exceeds 24-bit RTC limit");
 
-static nrfx_rtc_t rtc = NRFX_RTC_INSTANCE(2);
+static nrfx_rtc_t rtc = NRFX_RTC_INSTANCE(NRF_RTC2);
 
 bool lcd_vcom_init(void) {
 	int rv;
