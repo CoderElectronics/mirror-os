@@ -124,6 +124,18 @@
 	};
 };
 
+// 32 kHz clock source. This Zephyr version takes it from here; the old
+// CONFIG_CLOCK_CONTROL_NRF_K32SRC_* Kconfig symbols are ignored.
+//
+// The RV3028 CLKOUT drives XL1, but keep "xtal" (LFXO amplifier on) rather than "ext_full_swing".
+// With the amplifier bypassed, boot hangs: the RV3028 driver's EEPROM refresh at init disturbs
+// CLKOUT, the kernel timer reads a few ticks backwards, and a 1 ms k_msleep() in
+// mfd_rv3028_eeprom_wait_busy() turns into a ~36 hour sleep, so main() never runs.
+// (watch without RV3028: "rc")
+&lfclk {
+	k32src = "xtal";
+};
+
 &adc {
 	status = "okay";
 };
@@ -142,6 +154,11 @@
 
 &gpio0 {
 	status = "okay";
+
+	// Idle power: detect edges (buttons, RTC INT) with the PORT/SENSE mechanism instead of
+	// GPIOTE IN channels. An enabled GPIOTE IN channel keeps a high-frequency clock running
+	// through System ON sleep, which costs tens of uA; SENSE costs essentially nothing.
+	sense-edge-mask = <0xffffffff>;
 
 	// hog the EMOD (P0.26) pin to enable hardware VCOM
     emod_hog {
@@ -179,15 +196,24 @@
 
 &gpio1 {
 	status = "okay";
+
+	// RV3028 INT (P1.09), see &gpio0
+	sense-edge-mask = <0xffffffff>;
 };
 
 &i2c0 {
 	compatible = "nordic,nrf-twi";
+	// The SoC dtsi marks i2c0 for runtime PM, but the legacy TWI driver never resumes itself
+	// for a transfer, so with CONFIG_PM_DEVICE_RUNTIME it would be suspended for good at boot.
+	/delete-property/ zephyr,pm-device-runtime-auto;
 	status = "okay";
 	pinctrl-0 = <&i2c0_default>;
 	pinctrl-1 = <&i2c0_sleep>;
 	pinctrl-names = "default", "sleep";
-	clock-frequency = <I2C_BITRATE_STANDARD>;
+	// 400 kHz: every device on this bus supports fast mode, and each transfer (mostly the
+	// LSM6DSO32 FIFO drain) keeps the TWI peripheral and the CPU awake for a quarter as long.
+	// Drop back to I2C_BITRATE_STANDARD if the pull-ups turn out too weak for it.
+	clock-frequency = <I2C_BITRATE_FAST>;
 
 	// TODO: tune to VG0825001U in final version
 	drv2605l: drv2605@5a {
@@ -339,6 +365,10 @@ zephyr_udc0: &usbd {
 		size = <0x4000000>;
 
 		has-dpd;
+		// Idle power: suspend into deep power-down (~0.01 uA instead of several uA in
+		// standby) once the flash has been idle for CONFIG_SPI_NOR_ACTIVE_DWELL_MS.
+		// Needs CONFIG_PM_DEVICE_RUNTIME.
+		zephyr,pm-device-runtime-auto;
 		t-enter-dpd = <10000>; // ns, tDP
 		t-exit-dpd = <35000>;  // ns, tRES1
 
