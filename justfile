@@ -6,7 +6,9 @@
 
 setup:
 	#!/bin/bash
-	python3 -m venv ../.venv
+	command -v python3.12 >/dev/null 2>&1 || { echo "error: python3.12 required" >&2; exit 1; }
+
+	python3.12 -m venv ../.venv
 	source ../.venv/bin/activate
 	pip install -r build_requirements.txt
 

@@ -21,7 +21,8 @@ static void ext_rtc_minute_isr(const struct device *dev, void *user_data) {
 static const struct i2c_dt_spec rv3028_i2c = I2C_DT_SPEC_GET(DT_NODELABEL(rv3028));
 
 const struct device *ext_rtc_init(void) {
-    ext_rtc_dev = DEVICE_DT_GET(DT_NODELABEL(rv3028));
+    /* The RTC functionality is a child node of the RV3028 MFD parent */
+    ext_rtc_dev = DEVICE_DT_GET(DT_NODELABEL(rv3028_rtc));
 
 	if (!ext_rtc_dev) {
 		LOG_ERR("RV3028 not found");
@@ -29,12 +30,20 @@ const struct device *ext_rtc_init(void) {
 	} else if (!device_is_ready(ext_rtc_dev)) {
 		LOG_ERR("RV3028 not ready");
 		return NULL;
-	} else if (!ext_rtc_set_minute_interrupt()) {
-    	LOG_ERR("RV3028 min int err");
-    	return NULL;
 	}
 
-    rtc_update_set_callback(ext_rtc_dev, ext_rtc_minute_isr, NULL);
+    int ret = rtc_update_set_callback(ext_rtc_dev, ext_rtc_minute_isr, NULL);
+    if (ret != 0) {
+        LOG_ERR("RV3028 update cb err (%d)", ret);
+        return NULL;
+    }
+
+    /* Must come after rtc_update_set_callback(): the driver resets USEL to
+     * seconds-update when registering the callback. */
+    if (!ext_rtc_set_minute_interrupt()) {
+    	LOG_ERR("RV3028 min int err");
+    	return NULL;
+    }
 
     LOG_INF("RTC init done");
     return ext_rtc_dev;
