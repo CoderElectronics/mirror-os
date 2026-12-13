@@ -22,14 +22,50 @@
 #include "lcd/lcd_prim.h"
 #include "lcd/mixel.h"
 #include "lcd/layouts.h"
+#include "lcd/boot_anim.h"
 #include "lcd/fonts/Org_01.h"
 #include "lcd/fonts/Mirror_Icons12.h"
 #include "usb/mgmt_handlers.h"
 
 #include "global_config.h"
+#include "global_events.h"
 #include "home_menu.h"
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
+
+#define BOOT_ANIM_SHOW_TEXT true
+#define BOOT_ANIM_FRAME_MS  33   /* about what the panel manages over 1 MHz SPI */
+#define BOOT_ANIM_HOLD_MS   1500 /* finished logo stays up this long */
+
+/* plays the boot animation in real time (a slow frame is skipped, not stretched), then holds it */
+static void play_boot_anim(void) {
+    int64_t start = k_uptime_get();
+    uint32_t t = 0;
+
+    for (;;) {
+        boot_anim_draw(t, BOOT_ANIM_SHOW_TEXT);
+        lcd_update();
+        if (t >= BOOT_ANIM_DURATION_MS) {
+            break;
+        }
+
+        int64_t next = start + (t / BOOT_ANIM_FRAME_MS + 1) * BOOT_ANIM_FRAME_MS;
+        int64_t wait = next - k_uptime_get();
+        if (wait > 0) {
+            k_msleep((int32_t)wait);
+        }
+        t = MIN((uint32_t)(k_uptime_get() - start), BOOT_ANIM_DURATION_MS);
+    }
+
+    k_msleep(BOOT_ANIM_HOLD_MS);
+
+    /* watch faces only draw their own area, start them from a blank screen */
+    lcd_clear(0);
+    lcd_update();
+
+    /* presses during the animation would otherwise open the menu straight away */
+    k_event_clear(&global_events, EVT_BTN_UP | EVT_BTN_DOWN | EVT_BTN_SELECT | EVT_BTN_BACK);
+}
 
 int main(void) {
     const struct pmic_hal_device *pmic_handle = pmic_init();
@@ -76,6 +112,8 @@ int main(void) {
     }
 
     mgmt_handlers_init();
+
+    play_boot_anim();
 
     /* hardware is up, start the registered software services */
     services_init();
