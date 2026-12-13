@@ -27,6 +27,9 @@ setup:
 
 	go install github.com/apache/mynewt-mcumgr-cli/mcumgr@latest
 
+clean:
+	rm -rf build || true
+
 update:
 	#!/bin/bash
 	source ../.venv/bin/activate

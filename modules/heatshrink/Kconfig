@@ -1,0 +1,54 @@
+# heatshrink: small LZSS compression for embedded targets (fetched by west, see west.yml).
+# Off by default; nothing uses it yet.
+
+config HEATSHRINK
+	bool "heatshrink LZSS compression library"
+	help
+	  Builds the heatshrink decoder (modules/lib/heatshrink, from west). Data has to be
+	  compressed with the same window and lookahead sizes it is decoded with (the host tool
+	  takes them as -w and -l).
+
+if HEATSHRINK
+
+config HEATSHRINK_ENCODER
+	bool "Include the encoder"
+	help
+	  Only the decoder is needed to unpack assets compressed on the host.
+
+config HEATSHRINK_DYNAMIC_ALLOC
+	bool "Allocate encoder/decoder state with malloc"
+	help
+	  Off: the state is a fixed-size struct the caller owns (no heap), sized by the options
+	  below. On: window, lookahead and input buffer sizes are passed at run time instead, which
+	  needs a malloc heap (CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE) and ignores the options below.
+
+if !HEATSHRINK_DYNAMIC_ALLOC
+
+config HEATSHRINK_WINDOW_BITS
+	int "Window size (log2 of bytes)"
+	range 4 15
+	default 8
+	help
+	  Decoder RAM is 2^bits bytes plus the input buffer. Larger windows compress better.
+
+config HEATSHRINK_LOOKAHEAD_BITS
+	int "Lookahead size (log2 of bytes)"
+	range 3 14
+	default 4
+	help
+	  Must be smaller than HEATSHRINK_WINDOW_BITS.
+
+config HEATSHRINK_INPUT_BUFFER_SIZE
+	int "Input buffer size (bytes)"
+	default 32
+
+endif # !HEATSHRINK_DYNAMIC_ALLOC
+
+config HEATSHRINK_USE_INDEX
+	bool "Index the window for faster compression"
+	depends on HEATSHRINK_ENCODER
+	default y
+	help
+	  Speeds up the encoder at the cost of 2 bytes of RAM per window byte.
+
+endif # HEATSHRINK

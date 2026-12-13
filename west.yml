@@ -14,3 +14,9 @@ manifest:
       remote: zephyrproject-rtos
       revision: main
       import: true
+
+    # small LZSS compression for assets, built by modules/heatshrink/ (CONFIG_HEATSHRINK)
+    - name: heatshrink
+      url: https://github.com/atomicobject/heatshrink
+      revision: v0.4.1
+      path: modules/lib/heatshrink

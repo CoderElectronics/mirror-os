@@ -10,3 +10,6 @@
 #zephyr_syscall_include_directories(include)
 #zephyr_include_directories(include)
 #add_subdirectory(drivers)
+
+# build glue for libraries west fetches without Zephyr module support, each behind its own Kconfig option
+add_subdirectory_ifdef(CONFIG_HEATSHRINK modules/heatshrink)
