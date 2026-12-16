@@ -1,9 +1,9 @@
-#include <errno.h>
 #include <stdio.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
 #include "settings_battery.h"
+#include "settings_power.h"
 #include "lcd/mixel.h"
 #include "lcd/layouts.h"
 #include "lcd/lcd_hal.h"
@@ -23,8 +23,6 @@ LOG_MODULE_REGISTER(settings_battery, LOG_LEVEL_INF);
 /* how often the numbers are re-read while the page is open */
 #define REFRESH_MS 5000
 
-/* how long SELECT has to be held on the warning screen */
-#define SHIP_HOLD_MS 3000
 
 /* below this rate (milli-percent per hour) the gauge's estimate is too noisy to give a time from */
 #define MIN_RATE_MPCT_PER_HR 500
@@ -32,36 +30,6 @@ LOG_MODULE_REGISTER(settings_battery, LOG_LEVEL_INF);
 /* longest time worth showing, anything above reads as no estimate */
 #define MAX_ESTIMATE_MIN (100 * 60)
 
-/* ---------------------------------------------------------------------------------------------
- * Ship mode warning screen
- * ------------------------------------------------------------------------------------------- */
-
-static void ship_mode_warning(void) {
-    static const char *const body[] = {
-        "Ship mode turns the",
-        "watch off. Connect",
-        "USB to power it",
-        "back on.",
-    };
-    struct drv2605_rom_data back_seq = haptics_effect_single(88);
-
-    /* the second footer line is replaced by the error if ship mode does not start */
-    layouts_notice_t notice = {
-        .title = "WARNING",
-        .body = body,
-        .body_count = ARRAY_SIZE(body),
-        .footer = { "Hold SELECT to start", "BACK to cancel" },
-    };
-
-    while (layouts_notice_confirm("Ship mode", ICON_BATTERY_WARNING, &notice, SHIP_HOLD_MS)) {
-        /* does not return when it works, the watch is off */
-        int ret = pmic_enter_ship_mode();
-
-        LOG_ERR("ship mode did not start (%d)", ret);
-        notice.footer[1] = ret == -EBUSY ? "UNPLUG USB FIRST" : "SHIP MODE FAILED";
-        haptics_play(&back_seq);
-    }
-}
 
 /* ---------------------------------------------------------------------------------------------
  * Battery page
@@ -193,8 +161,8 @@ int settings_battery(void) {
 
     layouts_section_header_t battery_header, details_header;
     layouts_text_line_t percent_line, state_line, voltage_line, time_line;
-    layouts_menu_item_t ship_button = {
-        .text = "Ship mode", .icon = ICON_BATTERY_WARNING,
+    layouts_menu_item_t power_button = {
+        .text = "Power Actions", .icon = ICON_LIGHTNING,
     };
 
     mixel_node_init(&root_node, 0, 0, DISP_WIDTH, DISP_HEIGHT, false, false, NULL);
@@ -217,17 +185,17 @@ int settings_battery(void) {
     layouts_text_line_init(&voltage_line, &scroll_layer, 72, 6, voltage_text, 1);
     layouts_text_line_init(&time_line, &scroll_layer, 82, 6, time_text, 1);
 
-    /* the ship mode button, built like a menu row */
-    ship_button.label_data = (layouts_label_data_t){ ship_button.text, &Org_01, 0, 1 };
-    mixel_node_init(&ship_button.container_node, 4, 98, 120, 26, false, true, layouts_render_menu_row);
-    ship_button.container_node.user_data = (void *)1;
-    mixel_node_init(&ship_button.icon_node, 7, 7, 12, 12, false, false, layouts_render_icon);
-    ship_button.icon_node.user_data = &ship_button.icon;
-    mixel_node_init(&ship_button.label_node, 25, 11, 90, 16, false, false, layouts_render_label);
-    ship_button.label_node.user_data = &ship_button.label_data;
-    mixel_node_add_child(&ship_button.container_node, &ship_button.label_node);
-    mixel_node_add_child(&ship_button.container_node, &ship_button.icon_node);
-    mixel_node_add_child(&scroll_layer, &ship_button.container_node);
+    /* the power actions button, built like a menu row */
+    power_button.label_data = (layouts_label_data_t){ power_button.text, &Org_01, 0, 1 };
+    mixel_node_init(&power_button.container_node, 4, 98, 120, 26, false, true, layouts_render_menu_row);
+    power_button.container_node.user_data = (void *)1;
+    mixel_node_init(&power_button.icon_node, 7, 7, 12, 12, false, false, layouts_render_icon);
+    power_button.icon_node.user_data = &power_button.icon;
+    mixel_node_init(&power_button.label_node, 25, 11, 90, 16, false, false, layouts_render_label);
+    power_button.label_node.user_data = &power_button.label_data;
+    mixel_node_add_child(&power_button.container_node, &power_button.label_node);
+    mixel_node_add_child(&power_button.container_node, &power_button.icon_node);
+    mixel_node_add_child(&scroll_layer, &power_button.container_node);
 
     mixel_node_init(&top_bar_node, 0, 0, 128, 16, false, false, layouts_render_top_bar);
     top_bar_node.user_data = &top_bar_data;
@@ -281,11 +249,11 @@ int settings_battery(void) {
             input_wait(&input->select, false, 1000);
 
             /* only act on the button when it can actually be seen */
-            if (node_visible(&scroll_layer, &ship_button.container_node)) {
+            if (node_visible(&scroll_layer, &power_button.container_node)) {
                 haptics_play(&success_seq);
-                ship_mode_warning();
+                settings_power();
 
-                /* the warning screen has its own focus list, restore ours */
+                /* the power page has its own focus list, restore ours */
                 mixel_ui_update_focus_list(&root_node);
                 take_snapshot(&snap);
                 format_texts(&snap);

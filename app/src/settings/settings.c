@@ -5,7 +5,7 @@
 #include <zephyr/logging/log.h>
 
 #include "settings_nfc.h"
-#include "settings_power.h"
+
 #include "settings_about.h"
 #include "settings_storage.h"
 #include "settings_time.h"
@@ -33,7 +33,7 @@ static layouts_menu_item_t settings_root_items[] = {
     {.text = "Storage",       .icon = ICON_DOWNLOAD_CLOUD,     .action_ptr = settings_storage,  .has_action_ptr = true},
     {.text = "Time",          .icon = ICON_CLOCK,              .action_ptr = settings_time,     .has_action_ptr = true},
     {.text = "About",         .icon = ICON_STAR,               .action_ptr = settings_about,    .has_action_ptr = true},
-    {.text = "Power Actions", .icon = ICON_LIGHTNING,          .action_ptr = settings_power,    .has_action_ptr = true},
+
 };
 
 int settings() {
